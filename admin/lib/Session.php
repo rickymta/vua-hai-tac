@@ -55,27 +55,24 @@ class Session
         if (self::$started) {
             return;
         }
-        ini_set('session.use_cookies', '0');
-        ini_set('session.use_only_cookies', '1');
-        ini_set('session.use_trans_sid', '0');
-        ini_set('session.gc_maxlifetime', (string)self::IDLE);
-        ini_set('session.gc_probability', '1');
-        ini_set('session.gc_divisor', '100');
+        self::configure();
         session_name(self::NAME);
         session_set_save_handler(new AdminSessionHandler(), true);
 
         $id = isset($_COOKIE[self::NAME]) ? $_COOKIE[self::NAME] : '';
         if (is_string($id) && self::validId($id) && self::exists($id)) {
             session_id($id);
+        } else {
+            // id lạ hoặc đã hết hạn: tự sinh id ngẫu nhiên mới (chống session fixation)
+            session_id(self::newId());
         }
-        // id lạ hoặc đã hết hạn: để PHP tự sinh id mới (chống session fixation)
         session_start();
         self::$started = true;
 
         $now = time();
         if (isset($_SESSION['last']) && $now - intval($_SESSION['last']) > self::IDLE) {
             $_SESSION = array();
-            session_regenerate_id(true);
+            self::rotate();
         }
         $_SESSION['last'] = $now;
         self::sendCookie();
@@ -84,8 +81,40 @@ class Session
     public static function regenerate()
     {
         self::start();
-        session_regenerate_id(true);
+        self::rotate();
         self::sendCookie();
+    }
+
+    // Đổi id phiên (giữ dữ liệu), xoá dòng cũ trong DB. Không dùng bộ sinh id của PHP.
+    private static function rotate()
+    {
+        $old = session_id();
+        session_id(self::newId());
+        if ($old !== '') {
+            $st = Db::admin()->prepare('DELETE FROM admin_session WHERE id = ?');
+            $st->execute(array($old));
+        }
+    }
+
+    public static function newId()
+    {
+        $b = openssl_random_pseudo_bytes(32, $strong);
+        if ($b === false || strlen($b) !== 32 || !$strong) {
+            throw new Exception('Không sinh được số ngẫu nhiên an toàn');
+        }
+        return bin2hex($b);
+    }
+
+    public static function configure()
+    {
+        ini_set('session.use_cookies', '0');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.use_trans_sid', '0');
+        ini_set('session.gc_maxlifetime', (string)self::IDLE);
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
+        ini_set('session.entropy_file', '/dev/urandom');
+        ini_set('session.entropy_length', '32');
     }
 
     public static function destroy()

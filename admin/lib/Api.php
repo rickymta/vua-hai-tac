@@ -30,6 +30,10 @@ class Api
 
     public static function input()
     {
+        $ct = isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : '';
+        if (!preg_match('#^application/json\s*(;.*)?$#i', $ct)) {
+            self::error('unsupported_media_type', 'Yêu cầu phải gửi dữ liệu dạng application/json', 415);
+        }
         $raw = file_get_contents('php://input');
         $data = json_decode($raw, true);
         return is_array($data) ? $data : array();

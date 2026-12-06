@@ -23,6 +23,9 @@ http() {
   if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
   out="$(curl "${args[@]}" "$BASE_URL$path")" || out="${NL}000"
   HTTP_HEADERS="$(cat "$COOKIE_JAR.hdr" 2>/dev/null)"
+  if [ -n "$SESSION_LOG" ]; then
+    printf '%s\n' "$HTTP_HEADERS" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: VHTADMIN=\([A-Za-z0-9,-]*\);.*/\1/p' >>"$SESSION_LOG"
+  fi
   HTTP_STATUS="${out##*$'\n'}"
   printf '%s' "${out%$'\n'*}"
 }

@@ -15,7 +15,11 @@ sql() {
 }
 cleanup() {
   sql "DELETE FROM admin_user WHERE username LIKE 't\\_test\\_%'; DELETE FROM admin_log WHERE admin_username LIKE 't\\_test\\_%';" >/dev/null 2>&1
-  rm -f "$COOKIE_JAR" "$COOKIE_JAR.hdr" "$COOKIE_JAR.body"
+  if [ -n "$SESSION_LOG" ] && [ -s "$SESSION_LOG" ]; then
+    ids="$(sort -u "$SESSION_LOG" | sed "s/.*/'&'/" | paste -sd, -)"
+    sql "DELETE FROM admin_session WHERE id IN ($ids)" >/dev/null 2>&1
+  fi
+  rm -f "$COOKIE_JAR" "$COOKIE_JAR.hdr" "$COOKIE_JAR.body" "$SESSION_LOG"
 }
 trap cleanup EXIT
 cli() { # $1 = lệnh, mật khẩu qua stdin
@@ -28,6 +32,7 @@ jget() { # jget KEY JSON  (giá trị chuỗi đơn giản)
 
 cleanup >/dev/null 2>&1
 COOKIE_JAR="$(cygpath -m "$(mktemp)" 2>/dev/null || mktemp)"
+SESSION_LOG="$COOKIE_JAR.sess"; : >"$SESSION_LOG"
 cli add "$PW" >/dev/null
 
 CSRF=""
@@ -95,8 +100,20 @@ PW=matkhau456xyz
 call POST /api/login.php "{\"username\":\"$USER_T\",\"password\":\"$PW\"}"; body="$BODY"
 assert_eq 200 "$HTTP_STATUS" "passwd qua CLI mở khoá" || FAIL=1
 
-# hết hạn do không dùng quá 28800 s
-sql "UPDATE admin_session SET updated_at = updated_at - 30000" >/dev/null
+# Content-Type khác application/json bị từ chối (chống POST chéo nguồn), failed_count không đổi
+fc0="$(sql "SELECT failed_count FROM admin_user WHERE username='$USER_T'" | tail -1)"
+code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: text/plain' --data "{\"username\":\"$USER_T\",\"password\":\"sai-hoan-toan\"}" "$BASE_URL/api/login.php")"
+assert_eq 415 "$code" "login với text/plain bị 415" || FAIL=1
+fc1="$(sql "SELECT failed_count FROM admin_user WHERE username='$USER_T'" | tail -1)"
+assert_eq "$fc0" "$fc1" "failed_count không đổi sau 415" || FAIL=1
+code="$(curl -s -m 20 -o /dev/null -D "$COOKIE_JAR.d" -w '%{http_code}' -X POST -H 'Content-Type: application/json; charset=utf-8' --data "{\"username\":\"$USER_T\",\"password\":\"$PW\"}" "$BASE_URL/api/login.php")"
+assert_eq 200 "$code" "application/json; charset=utf-8 được chấp nhận" || FAIL=1
+tr -d '\r' <"$COOKIE_JAR.d" | sed -n 's/^[Ss]et-[Cc]ookie: VHTADMIN=\([A-Za-z0-9,-]*\);.*/\1/p' >>"$SESSION_LOG"; rm -f "$COOKIE_JAR.d"
+
+# hết hạn do không dùng quá 28800 s (chỉ phiên của test)
+SID="$(awk '$6=="VHTADMIN"{print $7}' "$COOKIE_JAR" | tail -1)"
+if [ -z "$SID" ]; then echo "FAIL không đọc được id phiên từ cookie jar"; FAIL=1; fi
+sql "UPDATE admin_session SET updated_at = updated_at - 30000 WHERE id = '$SID'" >/dev/null
 http GET /api/me.php >/dev/null; assert_eq 401 "$HTTP_STATUS" "phiên không dùng 8 giờ thì hết hạn" || FAIL=1
 
 # nhật ký đăng nhập
