@@ -6,6 +6,7 @@ require_once dirname(__FILE__) . '/Readers.php';
 require_once dirname(__FILE__) . '/Db.php';
 require_once dirname(__FILE__) . '/MailSender.php';
 require_once dirname(__FILE__) . '/Catalog.php';
+require_once dirname(__FILE__) . '/Wallet.php';
 
 class Actions
 {
@@ -41,6 +42,10 @@ class Actions
                 'field' => 'prestige_num', 'min' => 0, 'max' => 2000000000, 'note' => 'Cộng/trừ; tổng tối đa 2.000.000.000'),
             array('key' => 'vip', 'group' => 'resource', 'label' => 'VIP', 'route' => 1, 'kind' => 'set',
                 'field' => 'vip', 'min' => 0, 'max' => 12, 'note' => 'Đặt cấp VIP (0 đến 12)'),
+            // Xu của tài khoản portal (account.dj, DB web): đồng bộ qua PDO, không gọi lcserver; min/max là lượng mỗi lần.
+            array('key' => 'xu', 'group' => 'resource', 'label' => 'Xu (portal)', 'route' => 4, 'kind' => 'delta',
+                'min' => -Wallet::MAX_AMOUNT, 'max' => Wallet::MAX_AMOUNT,
+                'note' => 'Cộng/trừ xu của tài khoản portal; mỗi lần tối đa 2.000.000.000; trừ quá số dư bị từ chối'),
             array('key' => 'send_items', 'group' => 'mail', 'label' => 'Gửi thư kèm vật phẩm', 'route' => 2, 'kind' => 'mail',
                 'min' => 1, 'max' => 50, 'note' => 'Tối đa 50 vật phẩm mỗi lần gửi (5 vật phẩm mỗi thư)'),
         );
@@ -223,7 +228,7 @@ class Actions
         self::$sent = false;
         self::$sentBefore = null;
         try {
-            $res = self::exec($uid, $key, $params, $name);
+            $res = self::exec($uid, $key, $params, $name, (string)$admin);
         } catch (Exception $e) {
             error_log('admin: Actions::run ' . $key . ': ' . $e->getMessage());
             if (self::$sent) {
@@ -353,7 +358,7 @@ class Actions
         return array('ok' => false, 'before' => $before, 'after' => null, 'message' => $msg, 'clamped' => false);
     }
 
-    private static function exec($uid, $key, array $params, &$name)
+    private static function exec($uid, $key, array $params, &$name, $admin)
     {
         $def = self::find((string)$key);
         if ($def === null) {
@@ -374,6 +379,9 @@ class Actions
         if ($def['route'] === 2) {
             return self::execMail($def, $uid, $params);
         }
+        if ($def['route'] === 4) {
+            return self::execXu($def, $p, $params, $admin);
+        }
         if ($def['route'] === 3 && $def['kind'] === 'delta' && isset($def['stars'])) {
             return self::execStars($def, $uid, $params);
         }
@@ -390,6 +398,29 @@ class Actions
             return self::execLevel($def, $uid, $params);
         }
         return self::fail(null, 'Thao tác chưa được hỗ trợ');
+    }
+
+    // Xu (portal): Wallet::add đồng bộ (một câu UPDATE có điều kiện + sổ), nên chỉ có ok hoặc error.
+    private static function execXu(array $def, array $p, array $params, $admin)
+    {
+        $value = self::parseInt(isset($params['value']) ? $params['value'] : null);
+        if ($value === null) {
+            return self::fail(null, 'Số lượng phải là số nguyên');
+        }
+        if (empty($p['portal'])) {
+            return self::fail(null, Wallet::NO_ACCOUNT);
+        }
+        $cur = $p['portal']['xu'];
+        if ($value < $def['min'] || $value > $def['max']) {
+            return self::fail($cur, 'Mỗi lần cộng/trừ từ ' . self::num($def['min']) . ' đến ' . self::num($def['max']) . ' xu');
+        }
+        if ($value === 0) {
+            return array('ok' => true, 'before' => $cur, 'after' => $cur, 'message' => 'Không có gì thay đổi', 'clamped' => false);
+        }
+        $note = isset($params['note']) && is_string($params['note']) ? $params['note'] : '';
+        $r = Wallet::add($p['portal']['account_id'], $value, $admin, $note);
+        return array('ok' => $r['ok'], 'before' => $r['before'], 'after' => $r['after'],
+            'message' => $r['message'], 'clamped' => false);
     }
 
     private static function unreadMails($uid)

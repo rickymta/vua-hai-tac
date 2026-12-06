@@ -20,6 +20,9 @@ if (($def['kind'] === 'delta' || $def['kind'] === 'set')
     && Actions::parseInt(isset($in['value']) ? $in['value'] : null) === null) {
     Api::error('unprocessable', 'Số lượng phải là số nguyên', 422);
 }
+if ($key === 'xu' && isset($in['note']) && !is_string($in['note'])) {
+    Api::error('unprocessable', 'Ghi chú phải là chuỗi', 422);
+}
 if ($def['kind'] === 'level') {
     if (Actions::parseInt(isset($in['level']) ? $in['level'] : null) === null) {
         Api::error('unprocessable', 'Cấp phải là số nguyên', 422);

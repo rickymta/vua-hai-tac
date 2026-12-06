@@ -4,6 +4,7 @@ require_once dirname(__FILE__) . '/Db.php';
 require_once dirname(__FILE__) . '/Rpcfw.php';
 require_once dirname(__FILE__) . '/Catalog.php';
 require_once dirname(__FILE__) . '/Readers.php';
+require_once dirname(__FILE__) . '/Wallet.php';
 
 class Players
 {
@@ -173,6 +174,8 @@ class Players
         $d['prestige_num'] = Readers::user($uid, 'prestige_num');
         $d['stars'] = Readers::stars($uid);
         $d['levels'] = self::levels($uid);
+        // Số dư xu portal + 20 dòng sổ (null: pid không khớp tài khoản nào).
+        $d['portal'] = Wallet::forAccount((int)$u['pid']);
         return $d;
     }
 
