@@ -208,3 +208,12 @@ và mỗi đối tượng lại tra cấu hình XML bằng bộ lọc E4X hoặc
    - Giao tiếp: giữ lcserver, viết thư viện AMF3 + checksum cho JS qua WebSocket gateway; hoặc thay lcserver bằng gateway WebSocket mới gọi thẳng rpcfw.
 3. **Server**: rpcfw là PHP 5.x cũ (2013), các binary C++ build cho CentOS 6. Có thể chạy trong container CentOS 6/7 sạch;
    về lâu dài nên port rpcfw lên PHP 8 hoặc viết lại.
+
+## 8. Trang quản trị: kiểm chứng bản đệm dataproxy và việc ngoài phạm vi (2026-12-06)
+- **Bản đệm dataproxy:** sửa thẳng MySQL không an toàn. Sau khi luồng lcserver của người chơi ghi dữ liệu, đọc lại qua dataproxy vẫn trả giá trị cũ (stale) cho tới khi dùng `CData->noCache()`.
+  `LocalQueryCache` đệm các hàng có cột `uid`, nên phần đọc của admin dùng `noCache()` và không select `uid`.
+  Vì vậy admin chỉ ghi qua lcserver/module rpcfw (xem `docker/README.md`), không ghi SQL.
+- **Ngoài phạm vi, chưa sửa:**
+  1. `rpcfw/lib/api/hzw_addhero.php` (nginx `:10001`) đưa thẳng `htid` vào `passthru(...)` (chạy lệnh shell tuỳ ý) và ghép SQL. Cổng `10001` không mở ra máy chủ nhưng vẫn gọi được từ mạng nội bộ.
+  2. Web công khai `:80` vẫn phục vụ `www/phpinfo.php` và `www/phpMyAdmin`.
+  3. Pool php-fpm `[pirate]` nghe `0.0.0.0:5555` mà không có `listen.allowed_clients`.

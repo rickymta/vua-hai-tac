@@ -5,7 +5,7 @@ Có hai cách chạy, dùng chung một Dockerfile (chỉ khác target). **Khôn
 | Cách | File compose | Target | Ghi chú |
 |---|---|---|---|
 | Một container | `docker-compose.yml` | `single` | Đơn giản nhất |
-| 6 service | `docker-compose.split.yml` | `split` | Mỗi phần một container, xem mục cuối |
+| 7 service | `docker-compose.split.yml` | `split` | Mỗi phần một container, xem mục cuối |
 
 ## Một container
 Một container chứa đủ stack của VM gốc: MySQL 5.1, memcached, php-fpm, nginx, dataproxy, phpproxy, battle, lcserver.
@@ -46,14 +46,14 @@ Sau khoảng 20–30 s, mở `http://localhost/`, đăng nhập rồi vào game.
    Khi đó bộ đếm tụt xa sau DB và game báo lỗi `Duplicate entry '…' for key 'PRIMARY'` (đánh phó bản, nhận tướng, vật phẩm, thư…).
    Trước khi dataproxy chạy, script tìm giá trị lớn nhất của mọi cột số nguyên trùng tên bộ đếm trong DB rồi đặt bộ đếm lên giá trị đó + 1.
    Bộ đếm không bao giờ bị hạ. Thông tin kết nối lấy từ `dataproxy/conf/config.xml`.
-   - Bản 6 service: nếu không đọc được DB trong 120 s, container dừng để Docker khởi động lại và thử tiếp.
+   - Bản 7 service: nếu không đọc được DB trong 120 s, container dừng để Docker khởi động lại và thử tiếp.
    - Bản một container: script chỉ ghi cảnh báo rồi vẫn chạy tiếp.
    - Xem trước mà không ghi gì: `docker exec vht-dataproxy python /usr/local/bin/vht-sync-ids.py --dry-run`.
 
 Image dùng CentOS 7, vì glibc của CentOS 6 bị lỗi trên kernel của WSL2/Docker Desktop.
 Các binary CentOS 6 vẫn chạy được trên CentOS 7. Riêng `libevent-1.4` (cho memcached) và `pcre-7` (cho nginx) được lấy từ RPM chính thức của CentOS 6, có kiểm tra chữ ký GPG.
 
-## 6 service (`docker-compose.split.yml`)
+## 7 service (`docker-compose.split.yml`)
 ```
 docker compose -f docker/docker-compose.split.yml up -d --build
 docker compose -f docker/docker-compose.split.yml ps
@@ -69,8 +69,9 @@ Trước khi bật bản này, hãy dừng bản một container: `docker compos
 | `battle` | `vht-battle` | .13 | battle | 1234 (nội bộ) |
 | `logic` | `vht-logic` | .14 | lcserver + php-fpm + phpproxy | 8002, 5555 (nội bộ) |
 | `web` | `vht-web` | .15 | nginx (portal, trang Ruffle, file client, API :10001) + cầu nối WebSocket | **80, 8003 ra máy chủ** |
+| `admin` | `vht-admin` | .16 | nginx giao diện quản trị; PHP chạy ở pool [admin] :5556 của logic | 127.0.0.1:8080 |
 
-- Cả 6 service dùng chung image `vht-split:latest`; mỗi service chỉ khác lệnh chạy (`docker/vht-service.sh db|cache|…`).
+- Cả 7 service dùng chung image `vht-split:latest`; mỗi service chỉ khác lệnh chạy (`docker/vht-service.sh db|cache|…`).
 - Các chương trình server cũ cấu hình bằng IP, nên mỗi service có IP cố định trong mạng `172.30.0.0/24`.
   Nếu dải này trùng với mạng của bạn, đặt `VHT_NET=10.77.0` (chỉ 3 số đầu) rồi build lại; IP được ghi vào image lúc build.
 - Thứ tự khởi động: `db`, `cache`, `battle` → `dataproxy` → `logic` → `web`. Mỗi bước chờ bước trước healthy.
@@ -94,4 +95,30 @@ Thay đổi so với bản một container (`patch-for-split.sh`):
 3. phpproxy: module `stat`/`data` trỏ tới `dataproxy`, `battle` trỏ tới `battle`; `lcserver` giữ `127.0.0.1`.
 4. PHP: MySQL là `db`; `Server.cfg.php` trỏ dataproxy và lcserver đúng chỗ;
    `WhiteList.cfg.php` cho phép IP của `logic` và `web`; API nạp tiền gọi tới `web:10001`.
-5. nginx: `fastcgi_pass` tới `logic:5555`.
+5. nginx: `fastcgi_pass` tới `logic:5555`. Image mới cũng có sẵn luật no-cache cho `/T9NuoYa/*.html` (trình duyệt không giữ bản cũ của trang portal).
+6. Trang quản trị: xem mục dưới.
+
+## Trang quản trị (service `admin`)
+Giao diện quản trị người chơi: `http://127.0.0.1:8080` (đổi cổng bằng biến `VHT_ADMIN_PORT`; luôn chỉ nghe `127.0.0.1`).
+Mã nguồn ở `admin/`; PHP chạy trong `logic` ở pool php-fpm `[admin]` (`:5556`, chỉ IP của `admin` được kết nối). Trang cũ `/_admincp_v4` ở web công khai `:80` đã bị chặn (trả 404).
+
+Tạo tài khoản đăng nhập (mật khẩu nhập tại chỗ, lưu bcrypt; sai 5 lần khoá 15 phút, phiên hết hạn sau 8 giờ):
+```
+docker exec -it -u pirate vht-logic /home/pirate/programs/php/bin/php -c /home/pirate/programs/php/lib/php.ini /home/pirate/admin/bin/admin-user.php add <tên>
+```
+
+**Ba đường ghi dữ liệu game** (không bao giờ ghi thẳng MySQL game):
+1. `user.modifyUserByOther` qua `ServerProxy::asyncExecuteRequest`, chạy trong luồng lcserver của chính người chơi: bạc, vàng, kinh nghiệm, uy danh, VIP.
+2. Thư kèm vật phẩm: `ItemManager::addItem` + `MailLogic::sendSysItemMail` chạy ngay trong tiến trình PHP của admin (tối đa 5 vật phẩm/thư, 50 vật phẩm/lần gửi; bảng `t_mail_0..9`, `t_item_0..9` chia shard theo uid).
+3. Module rpcfw riêng `vhtadmin` (`addSecondary`, `addStars`, `addHero`, `reset`, `setLevel`), gọi qua `asyncExecuteRequest`.
+
+Vì sao không sửa thẳng MySQL: dataproxy giữ bản đệm hàng trong memcached, và luồng lcserver của người chơi đang online giữ bản sao riêng rồi ghi đè lại khi lưu.
+Sửa SQL trực tiếp sẽ bị ghi đè, hoặc để lại dữ liệu cũ/lệch. Phần đọc của admin dùng `CData->noCache()` và không bao giờ select cột `uid`.
+`asyncExecuteRequest` luôn trả `"ok"`, nên admin đọc lại giá trị (thử lại 300 ms, tối đa 5 s) để biết có thành công không.
+
+File lõi game được thêm/vá bởi `admin/tools/patch-rpcfw.sh` (chạy trong `patch-for-split.sh` và `sync.sh`):
+- `rpcfw/module/vhtadmin/` (chép vào);
+- `rpcfw/def/Classes.def.php` (thêm 1 dòng);
+- `rpcfw/conf/Framework.cfg.php` (thêm 1 mục trong `$ARR_PRIVATE_METHOD`).
+
+Script giữ bản `*.orig` của lần chạy đầu, chạy lại không làm gì thêm (idempotent) và giữ nguyên CRLF.

@@ -110,6 +110,9 @@ sed "s#__LOGIC_IP__#$LOGIC#g" admin/conf/nginx-admin.conf > "$f"
 grep -q "fastcgi_pass   $LOGIC:5556;" "$f"
 # The game portal (port 80) must not serve the old admin panel of the game.
 f=programs/nginx/conf/nginx.conf
+# The portal pages T9NuoYa*.html are served as static files; never let browsers cache them (sid/session changes).
+grep -q '^ *location ~ \^/T9NuoYa/' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ~ ^/T9NuoYa/.*\\.html$ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
+grep -q '^ *location ~ \^/T9NuoYa/\.\*\\\.html\$ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
 grep -q '_admincp_v4' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
 grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
 mkdir -p admin/log
