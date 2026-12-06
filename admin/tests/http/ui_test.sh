@@ -36,6 +36,19 @@ for pat in 'res.unconfirmed' 'alert-warning' 'Cho phép hạ cấp' 'disabled_re
   if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
 done
 
+# cache: trang và mã nguồn giao diện luôn kiểm lại (no-cache); vendor vẫn được cache; index.html gắn ?v=
+for path in / /index.html /app.js /app.css; do
+  http GET "$path" >/dev/null
+  if printf '%s' "$HTTP_HEADERS" | tr -d '' | grep -qi '^Cache-Control: no-cache$'; then echo "PASS GET $path có Cache-Control: no-cache"; else echo "FAIL GET $path thiếu Cache-Control: no-cache"; FAIL=1; fi
+done
+http GET /vendor/tabler/tabler.min.css >/dev/null
+if printf '%s' "$HTTP_HEADERS" | grep -qi '^Cache-Control: no-cache'; then echo "FAIL vendor không được no-cache"; FAIL=1; else echo "PASS vendor giữ cache mặc định"; fi
+case "$INDEX" in *'app.js?v='*) echo "PASS index.html có app.js?v=";; *) echo "FAIL index.html thiếu app.js?v="; FAIL=1;; esac
+case "$INDEX" in *'app.css?v='*) echo "PASS index.html có app.css?v=";; *) echo "FAIL index.html thiếu app.css?v="; FAIL=1;; esac
+for pat in "'#/cards'" "Thẻ nạp" "Không có tài khoản portal" "Sao chép tất cả" "card_export.php" "card_disable.php" "card_batch.php" "Khoá thẻ"; do
+  if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
+done
+
 # cú pháp JS
 if command -v node >/dev/null 2>&1; then
   if node --check "$(cygpath -m "$PUB/app.js" 2>/dev/null || echo "$PUB/app.js")"; then echo "PASS app.js đúng cú pháp"; else echo "FAIL app.js lỗi cú pháp"; FAIL=1; fi

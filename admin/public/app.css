@@ -15,3 +15,4 @@
 .clip { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-wrap { white-space: pre-wrap; word-break: break-word; }
 .action-card.action-disabled { opacity: .6; background: var(--tblr-bg-surface-secondary, #f6f8fb); }
+#view textarea.font-monospace { font-size: .85rem; }
