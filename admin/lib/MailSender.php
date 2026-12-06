@@ -59,6 +59,38 @@ class MailSender
         return $clean;
     }
 
+    // Thời trang (nhóm dress, loại ITEM_FASHION_DRESS): ItemManager::addItem gọi DressLogic::addDressRoom, hàm này
+    // dùng uid của phiên người chơi; trong tiến trình admin uid = 0 nên ném lỗi. Thư có thời trang phải tạo trong
+    // luồng người chơi (VhtAdmin::sendItems, đường ghi 3).
+    public static function hasDress(array $items)
+    {
+        static $dress = null;
+        if ($dress === null) {
+            $dress = array();
+            foreach (Catalog::items() as $it) {
+                if (isset($it['cat']) && $it['cat'] === 'dress') {
+                    $dress[(int)$it['id']] = true;
+                }
+            }
+        }
+        foreach ($items as $tpl => $qty) {
+            if (isset($dress[(int)$tpl])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Số thư sẽ gửi cho $items (đã validate): ceil(số vật phẩm / PER_MAIL).
+    public static function mailCount(array $items)
+    {
+        $ids = 0;
+        foreach ($items as $tpl => $qty) {
+            $ids += (int)ceil($qty / self::stackable($tpl));
+        }
+        return (int)ceil($ids / self::PER_MAIL);
+    }
+
     // $items: template_id => qty. Trả array('mails' => int, 'item_ids' => int[]).
     public static function send($uid, $subject, $content, array $items)
     {

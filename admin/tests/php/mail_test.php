@@ -50,6 +50,31 @@ function t_audit_count($action)
     return (int)$st->fetchColumn();
 }
 
+function t_dress_snapshot()
+{
+    // Ảnh chụp t_user_dress của mọi người chơi (đọc qua CData/dataproxy, không select cột uid).
+    $uids = Db::game()->query('SELECT uid FROM t_user_dress')->fetchAll(PDO::FETCH_COLUMN);
+    $o = array();
+    foreach ($uids as $u) {
+        $d = new CData();
+        $r = $d->select(array('cur_dress', 'va_collect_ids', 'va_info'))->from('t_user_dress')
+            ->where(array('uid', '=', (int)$u))->noCache()->query();
+        $o[(int)$u] = md5(serialize($r));
+    }
+    return $o;
+}
+
+function t_dress_changed(array $a, array $b)
+{
+    $ch = array();
+    foreach ($b as $u => $h) {
+        if (!isset($a[$u]) || $a[$u] !== $h) {
+            $ch[] = $u;
+        }
+    }
+    return $ch;
+}
+
 function t_expect_error($fn, $needle, $msg)
 {
     $got = null;
@@ -165,6 +190,54 @@ function test_action_pack_default_and_bad_stacks()
     t_assert_eq($m0 + 1, t_mail_count(), 'không gửi thêm');
 }
 
+function test_dress_send_direct_is_unsafe_and_action_uses_player_thread()
+{
+    // MailSender::send trong tiến trình admin (không có phiên người chơi) ném lỗi với thời trang;
+    // thao tác send_items phải đi đường 3 (luồng người chơi) và gửi được.
+    $d0 = t_dress_snapshot();
+    $it0 = t_item_total();
+    $threw = false;
+    try {
+        MailSender::send(T_UID, 'T2 dress direct', 'x', array(2100001 => 1));
+    } catch (Exception $e) {
+        $threw = true;
+    }
+    t_assert_true($threw, 'gửi thẳng thời trang trong tiến trình admin phải ném lỗi (uid 0)');
+    t_assert_eq(array(), t_dress_changed($d0, t_dress_snapshot()), 'gửi thẳng lỗi không đổi t_user_dress');
+    t_assert_eq($it0, t_item_total(), 'gửi thẳng lỗi không tạo vật phẩm');
+}
+
+function test_action_send_dress()
+{
+    $a0 = t_audit_count('send_items');
+    $m0 = t_mail_count();
+    $d0 = t_dress_snapshot();
+    $it0 = t_item_total();
+    $r = Actions::run(T_UID, 'send_items', array('subject' => 'T2 thời trang', 'content' => 'c',
+        'items' => array(array('id' => 2100001, 'qty' => 1))), T_ADMIN, '127.0.0.1');
+    t_assert_true($r['ok'], 'ok: ' . $r['message']);
+    t_assert_eq($r['before'] + 1, $r['after'], 'số thư chưa đọc +1');
+    t_assert_eq($m0 + 1, t_mail_count(), 'một thư');
+    t_assert_eq($it0 + 1, t_item_total(), 'thư có một vật phẩm mới');
+    t_assert_eq(array(), t_dress_changed($d0, t_dress_snapshot()), 'không uid nào đổi t_user_dress (2100001 không thuộc lớp nhân vật của 20400)');
+    t_assert_eq($a0 + 1, t_audit_count('send_items'), 'một dòng nhật ký');
+}
+
+function test_action_send_dress_mixed_and_plain_unchanged()
+{
+    $m0 = t_mail_count();
+    $r = Actions::run(T_UID, 'send_items', array('subject' => 'T2 hỗn hợp', 'content' => 'c',
+        'items' => array(array('id' => 2100001, 'qty' => 1), array('id' => 120015, 'qty' => 1))), T_ADMIN, '127.0.0.1');
+    t_assert_true($r['ok'], 'ok: ' . $r['message']);
+    t_assert_eq($m0 + 1, t_mail_count(), 'hai vật phẩm -> một thư');
+}
+
+function test_has_dress()
+{
+    t_assert_true(MailSender::hasDress(array(2100001 => 1, 120015 => 1)), 'có thời trang');
+    t_assert_true(!MailSender::hasDress(array(120015 => 1)), 'không có thời trang');
+}
+
 function test_definitions()
 {
     foreach (array('send_items' => 'mail', 'pack_ancient_crystal' => 'pack', 'pack_all_blue' => 'pack', 'pack_gem_lv8' => 'pack') as $k => $kind) {
@@ -178,4 +251,6 @@ function test_definitions()
 Rpcfw::boot();
 t_run(array('test_definitions', 'test_send_one_item', 'test_split_into_mails', 'test_over_limit_rejected_before_create',
     'test_unknown_template_rejected', 'test_default_subject', 'test_action_send_items', 'test_action_over_limit_logged',
-    'test_action_pack_gem_lv8', 'test_action_pack_default_and_bad_stacks'));
+    'test_action_pack_gem_lv8', 'test_action_pack_default_and_bad_stacks',
+    'test_has_dress', 'test_dress_send_direct_is_unsafe_and_action_uses_player_thread', 'test_action_send_dress',
+    'test_action_send_dress_mixed_and_plain_unchanged'));

@@ -34,12 +34,19 @@ fi
 [ "$(grep -c "vhtadmin" "$f")" = 1 ]
 
 f=$R/conf/Framework.cfg.php
+E=$(eol "$f")
+PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true),"
 if ! grep -q "'vhtadmin'" "$f"; then
-  E=$(eol "$f")
   [ "$(grep -c "^	static \\\$ARR_PRIVATE_METHOD = array ($E\$" "$f")" = 1 ]
   keep "$f"
-  sed -i "/^	static \\\$ARR_PRIVATE_METHOD = array ($E\$/a\\
-			'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true),$E" "$f"
+  sed -i "/^	static \\\$ARR_PRIVATE_METHOD = array ($E\$/a\
+\			$PRIV$E" "$f"
+elif ! grep -q "'sendItems'" "$f"; then
+  # Dòng cũ (thiếu hàm mới) đã có: thay cả dòng bằng danh sách mới.
+  [ "$(grep -c "'vhtadmin' =>" "$f")" = 1 ]
+  keep "$f"
+  sed -i "/'vhtadmin' =>/c\
+\			$PRIV$E" "$f"
 fi
 [ "$(grep -c "vhtadmin" "$f")" = 1 ]
 

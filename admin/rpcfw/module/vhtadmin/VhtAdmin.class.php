@@ -563,6 +563,48 @@ class VhtAdmin
     }
 
     /**
+     * Gửi thư hệ thống kèm vật phẩm, tạo vật phẩm trong luồng của người chơi (cần cho thời trang: ItemManager::addItem
+     * gọi DressLogic::addDressRoom dùng uid của phiên). Cùng logic MailSender::send (tối đa 50 vật phẩm, 5 vật phẩm/thư).
+     * $items: template_id => qty (admin đã kiểm tra danh mục trước khi gọi).
+     */
+    public function sendItems($uid, $subject, $content, $items)
+    {
+        $this->guard($uid);
+        $uid = intval($uid);
+        if (!is_string($subject) || !is_string($content) || !is_array($items) || count($items) === 0
+            || mb_strlen($subject, 'UTF-8') > 32 || mb_strlen($content, 'UTF-8') > 512) {
+            Logger::warning('vhtadmin.sendItems: invalid arguments');
+            throw new Exception('fake');
+        }
+        $total = 0;
+        foreach ($items as $tpl => $qty) {
+            if (!is_numeric($tpl) || !is_int($qty) || $qty < 1) {
+                Logger::warning('vhtadmin.sendItems: invalid item %s => %s', var_export($tpl, true), var_export($qty, true));
+                throw new Exception('fake');
+            }
+            $stack = max(1, intval(ItemAttr::getItemAttr(intval($tpl), ItemDef::ITEM_ATTR_NAME_STACKABLE)));
+            $total += (int)ceil($qty / $stack);
+            if ($total > 50) {
+                Logger::warning('vhtadmin.sendItems: too many items');
+                throw new Exception('fake');
+            }
+        }
+        $ids = array();
+        foreach ($items as $tpl => $qty) {
+            $ids = array_merge($ids, ItemManager::getInstance()->addItem(intval($tpl), $qty));
+        }
+        ItemManager::getInstance()->update();
+        foreach (array_chunk($ids, 5) as $chunk) {
+            $mid = MailLogic::sendSysItemMail($uid, MailConf::DEFAULT_TEMPLATE_ID, $subject, $content, $chunk);
+            if ($mid === false || $mid === null) {
+                Logger::fatal('vhtadmin.sendItems: send mail failed for uid %d', $uid);
+                throw new Exception('fake');
+            }
+        }
+        return 'ok';
+    }
+
+    /**
      * Đặt lại bộ đếm hằng ngày (giá trị: resetValues). Trả 'not_open' nếu người chơi chưa có dòng của tính năng.
      */
     public function reset($uid, $kind)

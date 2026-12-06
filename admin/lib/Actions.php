@@ -480,6 +480,23 @@ class Actions
                 MailSender::validate($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $s);
             }
             foreach ($sends as $s) {
+                if (MailSender::hasDress($s)) {
+                    // Thời trang: tạo vật phẩm trong luồng người chơi (đường 3), xác nhận bằng đọc lại số thư chưa đọc.
+                    $clean = MailSender::validate($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $s);
+                    $expect = MailSender::mailCount($clean);
+                    $base = self::unreadMails($uid);
+                    self::markSent($before);
+                    GameWrite::callAdmin($uid, 'sendItems', array($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $clean));
+                    self::afterSend();
+                    $ok = self::waitExact(function () use ($uid, $base, $expect) {
+                        return self::unreadMails($uid) >= $base + $expect;
+                    });
+                    if (!$ok) {
+                        return self::unconfirmed($before, self::unreadMails($uid));
+                    }
+                    $mails += $expect;
+                    continue;
+                }
                 $r = MailSender::send($uid, $subject, $content, $s);
                 $mails += $r['mails'];
             }
