@@ -3,3 +3,4 @@
 - 2026-12-06: Task 1 - khung test (run.sh, lib.sh, TestLib), nạp thư viện game (Config, Rpcfw), sync.sh.
 - 2026-12-06: Task 2 - service admin (vht-admin, nginx :8080 -> php-fpm pool [admin] :5556 trong logic), Api.php, ping.php, infra_test.
 - 2026-12-06: Task 3 - database vht_admin (Db.php, Schema.php), CLI bin/admin-user.php (add/passwd/list), schema_test.
+- 2026-12-06: Task 4 - phiên đăng nhập (Session/Auth/Csrf/Audit, cookie VHTADMIN SameSite=Strict), api login/logout/me/password, khoá 5 lần/15 phút, auth_test + audit_test.
