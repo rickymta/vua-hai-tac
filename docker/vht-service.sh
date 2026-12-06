@@ -28,6 +28,12 @@ cache)
     ;;
 dataproxy|battle)
     log "$SVC"
+    if [ "$SVC" = dataproxy ]; then
+        # dataproxy's id counters live in this container, the database in a volume: after the
+        # container is recreated they are behind and new rows collide ("Duplicate entry").
+        # Catch them up first; on failure exit so that Docker restarts us and tries again.
+        python /usr/local/bin/vht-sync-ids.py || { log "id counters not checked, exiting"; exit 1; }
+    fi
     rm -f $P/$SVC/.run.tmp
     exec su pirate -s /bin/sh -c "cd $P/$SVC && exec bin/$SVC"
     ;;

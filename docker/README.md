@@ -40,6 +40,15 @@ Sau khoảng 20–30 s, mở `http://localhost/`, đăng nhập rồi vào game.
 7. Các file `bin/supervisor.*` gốc là binary tĩnh của CentOS 6 và bị segfault trên kernel WSL2 (không có vsyscall).
    Chúng được thay bằng một vòng lặp shell làm cùng việc: chạy lại tiến trình 3 s sau khi nó thoát, và dừng hẳn khi bị `kill -9`.
    Bản gốc vẫn giữ lại dưới tên `*.orig`.
+8. **Bộ đếm mã của dataproxy được đồng bộ với DB mỗi lần khởi động** (`vht-sync-ids.py`, chạy cho cả hai cách).
+   dataproxy cấp mã mới (uid, hid, item_id, brid, mid…) từ các file `dataproxy/data/pirate20002/<tên>`: mỗi file 4 byte little-endian, ghi mã kế tiếp.
+   Các file này nằm trong container, còn DB nằm trong volume. Vì vậy sau khi tạo lại container (ví dụ khi build lại image), bộ đếm quay về giá trị lúc build.
+   Khi đó bộ đếm tụt xa sau DB và game báo lỗi `Duplicate entry '…' for key 'PRIMARY'` (đánh phó bản, nhận tướng, vật phẩm, thư…).
+   Trước khi dataproxy chạy, script tìm giá trị lớn nhất của mọi cột số nguyên trùng tên bộ đếm trong DB rồi đặt bộ đếm lên giá trị đó + 1.
+   Bộ đếm không bao giờ bị hạ. Thông tin kết nối lấy từ `dataproxy/conf/config.xml`.
+   - Bản 6 service: nếu không đọc được DB trong 120 s, container dừng để Docker khởi động lại và thử tiếp.
+   - Bản một container: script chỉ ghi cảnh báo rồi vẫn chạy tiếp.
+   - Xem trước mà không ghi gì: `docker exec vht-dataproxy python /usr/local/bin/vht-sync-ids.py --dry-run`.
 
 Image dùng CentOS 7, vì glibc của CentOS 6 bị lỗi trên kernel của WSL2/Docker Desktop.
 Các binary CentOS 6 vẫn chạy được trên CentOS 7. Riêng `libevent-1.4` (cho memcached) và `pcre-7` (cho nginx) được lấy từ RPM chính thức của CentOS 6, có kiểm tra chữ ký GPG.

@@ -34,7 +34,10 @@ log "[1] mysql";     asp "cd $P/programs/mysql && sh mysql.server start"
 for i in $(seq 1 60); do [ -S $P/programs/mysql/var/mysql.sock ] && break; sleep 1; done
 log "[2] memcached"; asp "cd $P/programs/memcached && sh run.sh" 2>/dev/null
 log "[3] php-fpm";   (cd $P/programs/php && sh run.sh) 2>/dev/null
-log "[4] dataproxy"; asp "cd $P/dataproxy && sh run.sh start"
+# dataproxy's id counters are in the container, the database in a volume: raise the counters
+# above the ids already stored, or a recreated container hands out duplicates.
+log "[4] dataproxy"; python /usr/local/bin/vht-sync-ids.py --wait 60 || log "WARNING: dataproxy id counters not checked"
+asp "cd $P/dataproxy && sh run.sh start"
 log "[5] phpproxy";  asp "cd $P/phpproxy && sh run.sh start"
 log "[6] battle";    asp "cd $P/battle && sh run.sh start"
 sleep 2

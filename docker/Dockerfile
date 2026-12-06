@@ -58,9 +58,10 @@ COPY --chown=500:500 ruffle/ws_tcp_bridge.py /home/pirate/ruffle_bridge/
 # Admin dashboard (nginx/php-fpm config templates, PHP code, static UI).
 COPY --chown=500:500 admin/ /home/pirate/admin/
 
-COPY docker/patch-for-docker.sh docker/patch-for-split.sh docker/entrypoint.sh docker/vht-service.sh /usr/local/bin/
+COPY docker/patch-for-docker.sh docker/patch-for-split.sh docker/entrypoint.sh docker/vht-service.sh \
+     docker/vht-sync-ids.py /usr/local/bin/
 RUN chmod 755 /usr/local/bin/patch-for-docker.sh /usr/local/bin/patch-for-split.sh \
-              /usr/local/bin/entrypoint.sh /usr/local/bin/vht-service.sh \
+              /usr/local/bin/entrypoint.sh /usr/local/bin/vht-service.sh /usr/local/bin/vht-sync-ids.py \
  && /usr/local/bin/patch-for-docker.sh common
 
 # ---- 6 services (docker-compose.split.yml): same image, one command per service ----
