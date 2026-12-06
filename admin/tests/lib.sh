@@ -1,0 +1,25 @@
+#!/bin/bash
+# Hàm dùng chung cho test http.
+BASE_URL="http://127.0.0.1:${VHT_ADMIN_PORT:-8080}"
+COOKIE_JAR="${COOKIE_JAR:-/tmp/vht-admin-test.cookies}"
+HTTP_STATUS=""
+
+assert_eq() {
+  if [ "$1" == "$2" ]; then
+    echo "PASS $3"
+  else
+    echo "FAIL $3 (mong đợi '$1', nhận '$2')"
+    return 1
+  fi
+}
+
+# http GET|POST PATH [JSON]
+http() {
+  local method="$1" path="$2" body="$3" out
+  local args=(-s -m 20 -X "$method" -b "$COOKIE_JAR" -c "$COOKIE_JAR" -w $'\n%{http_code}')
+  if [ -n "$CSRF" ]; then args+=(-H "X-CSRF-Token: $CSRF"); fi
+  if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
+  out="$(curl "${args[@]}" "$BASE_URL$path")"
+  HTTP_STATUS="${out##*$'\n'}"
+  printf '%s' "${out%$'\n'*}"
+}
