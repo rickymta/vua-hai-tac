@@ -8,3 +8,4 @@
 - 2026-12-06: Task 6 - danh mục vật phẩm/tướng (tools/build_catalog.py sinh admin/data/*.json, Catalog.php, api catalog.php), tên tướng trong Players::detail; run.sh sinh danh mục sau sync.
 - 2026-12-06: Task 7 - khung thao tác (Actions/GameWrite/Readers) + đường ghi 1 (belly/gold/experience/prestige/vip qua lcserver), api actions.php/action.php; Readers dùng CData::noCache (dataproxy bỏ qua cache; không select cột uid); route1_test + action_test.
 - 2026-12-06: Task 7 sửa - Actions::clampDelta (cộng không giảm, trừ không tăng; giá trị vượt max giữ nguyên), test sống gold +214748365.
+- 2026-12-06: Task 8 - đường ghi 2: MailSender (ItemManager + MailLogic trong tiến trình admin, tối đa 50 vật phẩm, 5/thư) + thao tác send_items/pack_ancient_crystal/pack_all_blue/pack_gem_lv8; t_mail/t_item chia shard _0.._9; mail_test để lại thư trong hộp thư uid 20400.

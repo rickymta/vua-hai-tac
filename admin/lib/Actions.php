@@ -3,6 +3,8 @@ require_once dirname(__FILE__) . '/Audit.php';
 require_once dirname(__FILE__) . '/Players.php';
 require_once dirname(__FILE__) . '/GameWrite.php';
 require_once dirname(__FILE__) . '/Readers.php';
+require_once dirname(__FILE__) . '/Db.php';
+require_once dirname(__FILE__) . '/MailSender.php';
 
 class Actions
 {
@@ -22,8 +24,40 @@ class Actions
                 'field' => 'prestige_num', 'min' => 0, 'max' => 2000000000, 'note' => 'Cộng/trừ; tổng tối đa 2.000.000.000'),
             array('key' => 'vip', 'group' => 'resource', 'label' => 'VIP', 'route' => 1, 'kind' => 'set',
                 'field' => 'vip', 'min' => 0, 'max' => 12, 'note' => 'Đặt cấp VIP (0 đến 12)'),
+            array('key' => 'send_items', 'group' => 'mail', 'label' => 'Gửi thư kèm vật phẩm', 'route' => 2, 'kind' => 'mail',
+                'min' => 1, 'max' => 50, 'note' => 'Tối đa 50 vật phẩm mỗi lần gửi (5 vật phẩm mỗi thư)'),
         );
+        foreach (self::packs() as $key => $p) {
+            $res[] = array('key' => $key, 'group' => 'mail', 'label' => $p['label'], 'route' => 2, 'kind' => 'pack',
+                'min' => 1, 'max' => 10, 'default' => $p['stacks'], 'note' => $p['note']);
+        }
         return $res;
+    }
+
+    // Ba gói của trang quản trị cũ (DatabaseManager.php): mỗi nhóm là một lần gửi; qty = stackable x stacks.
+    public static function packs()
+    {
+        return array(
+            'pack_ancient_crystal' => array('label' => 'Gói Kim cương cổ đại', 'stacks' => 5,
+                'note' => 'Kim cương cổ đại (120015), số chồng mặc định 5, tối đa 10',
+                'groups' => array(array(120015))),
+            'pack_all_blue' => array('label' => 'Gói tất cả đồ xanh', 'stacks' => 1,
+                'note' => '10 nhóm vật phẩm xanh, mỗi vật phẩm một chồng đầy (tối đa 10 chồng)',
+                'groups' => array(
+                    array(120101, 120102, 120103, 120104, 120105),
+                    array(120201, 120202, 120203, 120204, 120205),
+                    array(120301, 120302, 120303, 120304, 120305),
+                    array(120401, 120402, 120403, 120404, 120405),
+                    array(120501, 120502, 120503, 120504, 120505),
+                    array(121101, 121102, 121103, 121104, 121105),
+                    array(121201, 121202, 121203, 121204, 121205),
+                    array(121301, 121302, 121303, 121304, 121305),
+                    array(121401, 121402, 121403, 121404, 121405),
+                    array(121451, 121452))),
+            'pack_gem_lv8' => array('label' => 'Gói đá quý cấp 8', 'stacks' => 1,
+                'note' => 'Đá quý 40071 đến 40077, mỗi loại một chồng đầy (tối đa 10 chồng)',
+                'groups' => array(array(40071, 40072, 40073, 40074, 40075), array(40076, 40077))),
+        );
     }
 
     public static function find($key)
@@ -100,7 +134,77 @@ class Actions
         if ($def['route'] === 1) {
             return self::execResource($def, $uid, $params);
         }
+        if ($def['route'] === 2) {
+            return self::execMail($def, $uid, $params);
+        }
         return self::fail(null, 'Thao tác chưa được hỗ trợ');
+    }
+
+    private static function unreadMails($uid)
+    {
+        // t_mail bị chia thành t_mail_0..t_mail_9; thư của một người có thể nằm ở shard bất kỳ.
+        $n = 0;
+        for ($i = 0; $i < 10; $i++) {
+            $st = Db::game()->prepare('SELECT COUNT(*) FROM t_mail_' . $i . ' WHERE reciever_uid = ? AND read_time = 0 AND deleted = 0');
+            $st->execute(array((int)$uid));
+            $n += (int)$st->fetchColumn();
+        }
+        return $n;
+    }
+
+    private static function execMail(array $def, $uid, array $params)
+    {
+        $subject = isset($params['subject']) && is_string($params['subject']) ? $params['subject'] : '';
+        $content = isset($params['content']) && is_string($params['content']) ? $params['content'] : '';
+        $sends = array(); // mỗi phần tử là một mảng tpl => qty gửi bằng một lần send()
+        if ($def['kind'] === 'mail') {
+            $items = array();
+            $list = isset($params['items']) && is_array($params['items']) ? $params['items'] : array();
+            foreach ($list as $it) {
+                $id = is_array($it) && isset($it['id']) ? self::parseInt($it['id']) : null;
+                $qty = is_array($it) && isset($it['qty']) ? self::parseInt($it['qty']) : null;
+                if ($id === null || $qty === null || $qty < 1) {
+                    return self::fail(null, 'Danh sách vật phẩm không hợp lệ');
+                }
+                $items[$id] = (isset($items[$id]) ? $items[$id] : 0) + $qty;
+            }
+            $sends[] = $items;
+        } else {
+            $packs = self::packs();
+            $pack = $packs[$def['key']];
+            $stacks = array_key_exists('stacks', $params) ? self::parseInt($params['stacks']) : $pack['stacks'];
+            if ($stacks === null || $stacks < 1 || $stacks > 10) {
+                return self::fail(null, 'Số chồng phải từ 1 đến 10');
+            }
+            foreach ($pack['groups'] as $g) {
+                $items = array();
+                foreach ($g as $tpl) {
+                    $items[$tpl] = MailSender::stackable($tpl) * $stacks;
+                }
+                $sends[] = $items;
+            }
+        }
+        $before = self::unreadMails($uid);
+        $mails = 0;
+        try {
+            // Kiểm tra toàn bộ trước khi tạo bất kỳ vật phẩm nào.
+            foreach ($sends as $s) {
+                MailSender::validate($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $s);
+            }
+            foreach ($sends as $s) {
+                $r = MailSender::send($uid, $subject, $content, $s);
+                $mails += $r['mails'];
+            }
+        } catch (MailSendException $e) {
+            $mails += $e->mails;
+            return array('ok' => false, 'before' => $before, 'after' => self::unreadMails($uid),
+                'message' => $e->getMessage() . '; đã gửi thành công ' . $mails . ' thư', 'clamped' => false);
+        } catch (Exception $e) {
+            return array('ok' => false, 'before' => $before, 'after' => self::unreadMails($uid),
+                'message' => $e->getMessage() . ($mails > 0 ? '; đã gửi thành công ' . $mails . ' thư' : ''), 'clamped' => false);
+        }
+        return array('ok' => true, 'before' => $before, 'after' => self::unreadMails($uid),
+            'message' => 'Đã gửi ' . $mails . ' thư', 'clamped' => false);
     }
 
     private static function execResource(array $def, $uid, array $params)

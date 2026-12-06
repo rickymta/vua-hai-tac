@@ -20,6 +20,34 @@ if (($def['kind'] === 'delta' || $def['kind'] === 'set')
     && Actions::parseInt(isset($in['value']) ? $in['value'] : null) === null) {
     Api::error('unprocessable', 'Số lượng phải là số nguyên', 422);
 }
+if ($def['kind'] === 'mail') {
+    if (!isset($in['items']) || !is_array($in['items']) || count($in['items']) === 0) {
+        Api::error('unprocessable', 'Chưa chọn vật phẩm nào', 422);
+    }
+    foreach ($in['items'] as $it) {
+        if (!is_array($it) || Actions::parseInt(isset($it['id']) ? $it['id'] : null) === null
+            || Actions::parseInt(isset($it['qty']) ? $it['qty'] : null) === null || Actions::parseInt($it['qty']) < 1) {
+            Api::error('unprocessable', 'Danh sách vật phẩm không hợp lệ', 422);
+        }
+    }
+    foreach (array('subject', 'content') as $f) {
+        if (isset($in[$f]) && !is_string($in[$f])) {
+            Api::error('unprocessable', 'Tiêu đề và nội dung phải là chuỗi', 422);
+        }
+    }
+    if (mb_strlen(isset($in['subject']) ? $in['subject'] : '', 'UTF-8') > MailSender::MAX_SUBJECT) {
+        Api::error('unprocessable', 'Tiêu đề tối đa ' . MailSender::MAX_SUBJECT . ' ký tự', 422);
+    }
+    if (mb_strlen(isset($in['content']) ? $in['content'] : '', 'UTF-8') > MailSender::MAX_CONTENT) {
+        Api::error('unprocessable', 'Nội dung tối đa ' . MailSender::MAX_CONTENT . ' ký tự', 422);
+    }
+}
+if ($def['kind'] === 'pack' && isset($in['stacks'])) {
+    $st = Actions::parseInt($in['stacks']);
+    if ($st === null || $st < 1 || $st > 10) {
+        Api::error('unprocessable', 'Số chồng phải từ 1 đến 10', 422);
+    }
+}
 $params = $in;
 unset($params['uid'], $params['action']);
 Api::json(Actions::run($uid, $key, $params, $u, $ip));
