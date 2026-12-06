@@ -10,8 +10,9 @@ class Readers
             throw new InvalidArgumentException('Tên trường không hợp lệ');
         }
         Rpcfw::boot();
-        // Cùng truy vấn với UserDao::getUserFieldsByUid nhưng noCache(): bộ nhớ đệm cục bộ
-        // của tiến trình (LocalQueryCache) sẽ trả giá trị cũ khi đọc lại trong cùng một request.
+        // Cùng truy vấn với UserDao::getUserFieldsByUid nhưng thêm noCache(): cờ này bảo dataproxy
+        // bỏ qua cache của nó (LocalQueryCache của game bỏ qua cờ, nhưng chỉ cache dòng có cột uid).
+        // Điều kiện bắt buộc: KHÔNG select cột uid ở đây, nếu không LocalQueryCache sẽ trả dòng cũ.
         $data = new CData();
         $rows = $data->select(array($field))->from('t_user')
             ->where(array('uid', '=', (int)$uid))

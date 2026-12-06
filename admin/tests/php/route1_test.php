@@ -192,6 +192,33 @@ function test_modifyuser_rejects_bad_field()
     throw new Exception('phải ném lỗi với trường không hợp lệ');
 }
 
+function test_clamp_delta_pure()
+{
+    t_assert_eq(150, Actions::clampDelta(100, 50, 1000), 'cộng thường');
+    t_assert_eq(1000, Actions::clampDelta(900, 500, 1000), 'cộng chạm max');
+    t_assert_eq(0, Actions::clampDelta(10, -50, 1000), 'trừ xuống dưới 0');
+    t_assert_eq(1500, Actions::clampDelta(1500, 10, 1000), 'trên max, cộng: giữ nguyên');
+    t_assert_eq(1400, Actions::clampDelta(1500, -100, 1000), 'trên max, trừ: giảm bình thường');
+    t_assert_eq(1500, Actions::clampDelta(1500, 0, 1000), 'delta 0');
+    t_assert_eq(7, Actions::clampDelta(7, 0, 1000), 'delta 0 thường');
+}
+
+function test_gold_clamp_live()
+{
+    $orig = Readers::user(T_UID, 'gold_num');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('gold', 214748364 + 5 - $orig);
+        t_assert_true($r['ok'], 'ok: ' . $r['message']);
+        t_assert_eq(true, $r['clamped'], 'clamped');
+        t_assert_eq(214748364, $r['after'], 'after = max');
+        t_assert_eq(214748364, t_pdo_value('gold_num'), 'PDO khớp');
+        t_assert_eq(214748364, Readers::user(T_UID, 'gold_num'), 'Readers khớp');
+    }, function () use ($orig) {
+        t_restore('gold_num', $orig);
+    });
+    t_assert_eq($orig, Readers::user(T_UID, 'gold_num'), 'đã trả gold về gốc');
+}
+
 function t_cleanup_audit()
 {
     Db::admin()->prepare('DELETE FROM admin_log WHERE admin_username = ?')->execute(array(T_ADMIN));
@@ -200,4 +227,4 @@ function t_cleanup_audit()
 register_shutdown_function('t_cleanup_audit');
 t_run(array('test_all_definitions', 'test_modifyuser_rejects_bad_field', 'test_waitfor_times_out',
     'test_unknown_uid_rejected', 'test_validation_errors_audited', 'test_zero_change_no_call',
-    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_upper', 'test_clamp_lower', 'test_vip_set'));
+    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_upper', 'test_clamp_lower', 'test_vip_set', 'test_clamp_delta_pure', 'test_gold_clamp_live'));

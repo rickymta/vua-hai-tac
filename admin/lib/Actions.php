@@ -68,6 +68,19 @@ class Actions
         return $res;
     }
 
+    // Giá trị đích khi cộng/trừ: cộng không bao giờ làm giảm (giá trị đã vượt $max thì giữ nguyên),
+    // trừ không bao giờ làm tăng và không xuống dưới 0.
+    public static function clampDelta($before, $delta, $max)
+    {
+        if ($delta > 0) {
+            return min($before + $delta, max($before, $max));
+        }
+        if ($delta < 0) {
+            return max($before + $delta, 0);
+        }
+        return $before;
+    }
+
     private static function fail($before, $msg)
     {
         return array('ok' => false, 'before' => $before, 'after' => null, 'message' => $msg, 'clamped' => false);
@@ -100,10 +113,11 @@ class Actions
         $before = Readers::user($uid, $field);
         if ($def['kind'] === 'set') {
             $want = $value;
+            $target = min(max($want, $def['min']), $def['max']);
         } else {
             $want = $before + $value;
+            $target = self::clampDelta($before, $value, $def['max']);
         }
-        $target = min(max($want, $def['min']), $def['max']);
         $delta = $target - $before;
         $clamped = ($target !== $want);
         $msg = '';

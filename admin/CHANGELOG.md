@@ -6,4 +6,5 @@
 - 2026-12-06: Task 4 - phiên đăng nhập (Session/Auth/Csrf/Audit, cookie VHTADMIN SameSite=Strict), api login/logout/me/password, khoá 5 lần/15 phút, auth_test + audit_test.
 - 2026-12-06: Task 5 - Players (search/online/detail) + api players.php, player.php; lọc dtime = 1893427200 (DTIME_NOT_DEL), players_test.
 - 2026-12-06: Task 6 - danh mục vật phẩm/tướng (tools/build_catalog.py sinh admin/data/*.json, Catalog.php, api catalog.php), tên tướng trong Players::detail; run.sh sinh danh mục sau sync.
-- 2026-12-06: Task 7 - khung thao tác (Actions/GameWrite/Readers) + đường ghi 1 (belly/gold/experience/prestige/vip qua lcserver), api actions.php/action.php; Readers dùng CData::noCache vì LocalQueryCache trả giá trị cũ; route1_test + action_test.
+- 2026-12-06: Task 7 - khung thao tác (Actions/GameWrite/Readers) + đường ghi 1 (belly/gold/experience/prestige/vip qua lcserver), api actions.php/action.php; Readers dùng CData::noCache (dataproxy bỏ qua cache; không select cột uid); route1_test + action_test.
+- 2026-12-06: Task 7 sửa - Actions::clampDelta (cộng không giảm, trừ không tăng; giá trị vượt max giữ nguyên), test sống gold +214748365.
