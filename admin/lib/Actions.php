@@ -505,6 +505,10 @@ class Actions
             return array('ok' => false, 'before' => $before, 'after' => self::unreadMails($uid),
                 'message' => $e->getMessage() . '; đã gửi thành công ' . $mails . ' thư', 'clamped' => false);
         } catch (Exception $e) {
+            if (self::$sent) {
+                // Lệnh đường 3 đã đi: kết quả chưa rõ, để run() trả 'unconfirmed' (không ghi 'error').
+                throw $e;
+            }
             return array('ok' => false, 'before' => $before, 'after' => self::unreadMails($uid),
                 'message' => $e->getMessage() . ($mails > 0 ? '; đã gửi thành công ' . $mails . ' thư' : ''), 'clamped' => false);
         }

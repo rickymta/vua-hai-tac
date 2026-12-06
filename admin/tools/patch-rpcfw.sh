@@ -19,39 +19,60 @@ keep() { [ -f "$1.orig" ] || cp -p "$1" "$1.orig"; }
 CR=$(printf '\r')
 eol() { if grep -q "$CR\$" "$1"; then printf '%s' "$CR"; fi; }
 
-[ -f "$SRC/VhtAdmin.class.php" ]
+# Mỗi file game được vá trên một bản sao tạm cùng thư mục (cùng chủ/quyền), kiểm bằng grep và php -l trên bản tạm,
+# rồi mới mv đè (đổi tên nguyên tử). Có lỗi thì xoá bản tạm, file thật giữ nguyên, thoát mã khác 0.
+TMP=
+cleanup() { [ -z "$TMP" ] || rm -f "$TMP"; }
+die() { cleanup; echo "patch-rpcfw: $1" >&2; exit 1; }
+
+# publish FILE: kiểm bản tạm $TMP rồi thay file thật.
+publish() {
+  [ "$(grep -c "vhtadmin" "$TMP")" = 1 ] || die "bản vá không có đúng một dòng vhtadmin: $1 (file thật giữ nguyên)"
+  "$PHP" -c "$INI" -l "$TMP" 2>/dev/null | grep -q '^No syntax errors' || die "php -l lỗi trên bản vá: $1 (file thật giữ nguyên)"
+  keep "$1"
+  mv "$TMP" "$1" || die "không thay được file: $1"
+  TMP=
+}
+
+[ -f "$SRC/VhtAdmin.class.php" ] || die "thiếu $SRC/VhtAdmin.class.php"
 mkdir -p "$R/module/vhtadmin"
 cp "$SRC"/*.php "$R/module/vhtadmin/"
 
 f=$R/def/Classes.def.php
 if ! grep -q "'vhtadmin'" "$f"; then
   E=$(eol "$f")
-  [ "$(grep -c "^  'user' => 'module/user/User\.class\.php',$E\$" "$f")" = 1 ]
-  keep "$f"
-  sed -i "/^  'user' => 'module\/user\/User\.class\.php',$E\$/a\\
-  'vhtadmin' => 'module/vhtadmin/VhtAdmin.class.php',$E" "$f"
+  [ "$(grep -c "^  'user' => 'module/user/User\.class\.php',$E\$" "$f")" = 1 ] || die "không tìm thấy đúng một dòng 'user' trong $f"
+  TMP=$f.vhttmp.$$
+  cp -p "$f" "$TMP"
+  sed -i "/^  'user' => 'module\/user\/User\.class\.php',$E\$/a\
+\  'vhtadmin' => 'module/vhtadmin/VhtAdmin.class.php',$E" "$TMP"
+  publish "$f"
 fi
-[ "$(grep -c "vhtadmin" "$f")" = 1 ]
+[ "$(grep -c "vhtadmin" "$f")" = 1 ] || die "$f không có đúng một dòng vhtadmin"
 
 f=$R/conf/Framework.cfg.php
 E=$(eol "$f")
 PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true),"
 if ! grep -q "'vhtadmin'" "$f"; then
-  [ "$(grep -c "^	static \\\$ARR_PRIVATE_METHOD = array ($E\$" "$f")" = 1 ]
-  keep "$f"
+  [ "$(grep -c "^	static \\\$ARR_PRIVATE_METHOD = array ($E\$" "$f")" = 1 ] || die "không tìm thấy đúng một dòng ARR_PRIVATE_METHOD trong $f"
+  TMP=$f.vhttmp.$$
+  cp -p "$f" "$TMP"
   sed -i "/^	static \\\$ARR_PRIVATE_METHOD = array ($E\$/a\
-\			$PRIV$E" "$f"
+\			$PRIV$E" "$TMP"
+  publish "$f"
 elif ! grep -q "'sendItems'" "$f"; then
   # Dòng cũ (thiếu hàm mới) đã có: thay cả dòng bằng danh sách mới.
-  [ "$(grep -c "'vhtadmin' =>" "$f")" = 1 ]
-  keep "$f"
+  [ "$(grep -c "'vhtadmin' =>" "$f")" = 1 ] || die "không có đúng một dòng 'vhtadmin' => trong $f"
+  TMP=$f.vhttmp.$$
+  cp -p "$f" "$TMP"
   sed -i "/'vhtadmin' =>/c\
-\			$PRIV$E" "$f"
+\			$PRIV$E" "$TMP"
+  publish "$f"
 fi
-[ "$(grep -c "vhtadmin" "$f")" = 1 ]
+[ "$(grep -c "vhtadmin" "$f")" = 1 ] || die "$f không có đúng một dòng vhtadmin"
 
 for f in "$R/def/Classes.def.php" "$R/conf/Framework.cfg.php" "$R/module/vhtadmin/VhtAdmin.class.php"; do
-  "$PHP" -c "$INI" -l "$f" 2>/dev/null | grep -q '^No syntax errors' || { echo "patch-rpcfw: php -l lỗi: $f" >&2; exit 1; }
+  "$PHP" -c "$INI" -l "$f" 2>/dev/null | grep -q '^No syntax errors' || die "php -l lỗi: $f"
 done
 
 if [ "$(id -u)" = 0 ]; then

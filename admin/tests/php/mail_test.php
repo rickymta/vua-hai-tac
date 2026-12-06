@@ -232,6 +232,28 @@ function test_action_send_dress_mixed_and_plain_unchanged()
     t_assert_eq($m0 + 1, t_mail_count(), 'hai vật phẩm -> một thư');
 }
 
+function test_dress_exception_after_send_is_unconfirmed()
+{
+    $a0 = t_audit_count('send_items');
+    t_finally(function () use ($a0) {
+        Actions::$onSent = function () {
+            throw new Exception('t_loi_gia_lap');
+        };
+        $r = Actions::run(T_UID, 'send_items', array('subject' => 'T2 lỗi sau gửi', 'content' => 'c',
+            'items' => array(array('id' => 2100001, 'qty' => 1))), T_ADMIN, '127.0.0.1');
+        Actions::$onSent = null;
+        t_assert_eq(false, $r['ok'], 'ok=false');
+        t_assert_eq(true, $r['unconfirmed'], 'unconfirmed=true: ' . $r['message']);
+        t_assert_true(strpos($r['message'], 't_loi_gia_lap') !== false, 'message có lỗi: ' . $r['message']);
+        t_assert_eq($a0 + 1, t_audit_count('send_items'), 'một dòng nhật ký');
+        $st = Db::admin()->prepare('SELECT result FROM admin_log WHERE admin_username = ? AND action = ? AND target_uid = ? ORDER BY id DESC LIMIT 1');
+        $st->execute(array(T_ADMIN, 'send_items', T_UID));
+        t_assert_eq('unconfirmed', $st->fetchColumn(), 'nhật ký result=unconfirmed');
+    }, function () {
+        Actions::$onSent = null;
+    });
+}
+
 function test_has_dress()
 {
     t_assert_true(MailSender::hasDress(array(2100001 => 1, 120015 => 1)), 'có thời trang');
@@ -253,4 +275,4 @@ t_run(array('test_definitions', 'test_send_one_item', 'test_split_into_mails', '
     'test_unknown_template_rejected', 'test_default_subject', 'test_action_send_items', 'test_action_over_limit_logged',
     'test_action_pack_gem_lv8', 'test_action_pack_default_and_bad_stacks',
     'test_has_dress', 'test_dress_send_direct_is_unsafe_and_action_uses_player_thread', 'test_action_send_dress',
-    'test_action_send_dress_mixed_and_plain_unchanged'));
+    'test_action_send_dress_mixed_and_plain_unchanged', 'test_dress_exception_after_send_is_unconfirmed'));
