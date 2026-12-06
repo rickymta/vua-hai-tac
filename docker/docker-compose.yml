@@ -1,0 +1,25 @@
+name: vht
+
+services:
+  vht:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: single
+    image: vht-ruffle:latest
+    container_name: vht
+    ports:
+      # Portal + Ruffle page. Change the left side if port 80 is taken on the host.
+      - "${VHT_HTTP_PORT:-80}:80"
+      # WebSocket bridge: the Ruffle page connects to ws://<same host>:8003, keep it 8003.
+      - "8003:8003"
+    volumes:
+      - mysql-data:/home/pirate/programs/mysql/var
+    ulimits:
+      nofile: { soft: 65535, hard: 65535 }
+      core: 0
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+volumes:
+  mysql-data:

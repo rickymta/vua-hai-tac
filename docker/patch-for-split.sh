@@ -1,0 +1,103 @@
+#!/bin/sh
+# Build-time changes for the 6-service layout (docker/docker-compose.split.yml), applied
+# on top of "patch-for-docker.sh common". Every edited file keeps a *.orig copy next to it.
+#
+# The old C++ servers are configured with IP addresses (listen addresses, allowed client
+# ranges), so every service has a fixed address on the compose network VHT_NET.0/24:
+#   .10 db (MySQL)  .11 cache (memcached)  .12 dataproxy  .13 battle
+#   .14 logic (lcserver + php-fpm + phpproxy)  .15 web (nginx + Ruffle + WebSocket bridge)
+set -eu
+N=${VHT_NET:-172.30.0}
+DB=$N.10; CACHE=$N.11; DATA=$N.12; BATTLE=$N.13; LOGIC=$N.14; WEB=$N.15
+P=/home/pirate
+cd "$P"
+
+keep() { [ -f "$1.orig" ] || cp -p "$1" "$1.orig"; }
+
+# Addresses for vht-service.sh at run time.
+cat > /etc/vht-split.env <<EOF
+VHT_NET=$N
+DB=$DB
+CACHE=$CACHE
+DATA=$DATA
+BATTLE=$BATTLE
+LOGIC=$LOGIC
+WEB=$WEB
+EOF
+
+# 1. lcserver (logic): players connect to the logic container. The private listener stays on
+#    127.0.0.1 because its only clients, phpproxy and the PHP scripts, run in the same container.
+keep lcserver/conf/game20002.xml
+sed -i "s#<listen_address>192\.168\.0\.142</listen_address>#<listen_address>$LOGIC</listen_address>#" lcserver/conf/game20002.xml
+grep -q "<listen_address>$LOGIC</listen_address>" lcserver/conf/game20002.xml
+
+# 2. dataproxy: MySQL and memcached live in their own containers; accept clients from the
+#    compose network (phpproxy in logic), not only 127.0.0.1.
+# 3. phpproxy (logic): the stat/data modules are dataproxy, battle is the battle container;
+#    lcserver stays on 127.0.0.1:8002 (same container).
+keep dataproxy/conf/config.xml
+keep phpproxy/conf/module.xml
+python - "$DB" "$CACHE" "$DATA" "$BATTLE" "$N" <<'PY'
+import re, sys
+db, cache, data, battle, net = sys.argv[1:6]
+
+def edit(path, subs):
+    s = open(path).read()
+    for pat, rep in subs:
+        s, n = re.subn(pat, rep, s, count=1, flags=re.S)
+        if n != 1:
+            sys.exit("patch-for-split: %s: pattern not found: %s" % (path, pat))
+    open(path, "w").write(s)
+
+# The dataproxy binary does not read <address>: it reads db.mdb_address/mdb_port (master),
+# db.sdb_address/sdb_port (slave) and memcache.lc_address/lc_port, memcache.db_address/db_port,
+# all of which default to 127.0.0.1. Declare them explicitly (the <address> lines are kept
+# in step for readers of the file).
+edit("dataproxy/conf/config.xml", [
+    (r"(<db>.*?<address>)127\.0\.0\.1(</address>)", r"\g<1>" + db + r"\2"),
+    (r"(<memcache>.*?<address>)127\.0\.0\.1(</address>)", r"\g<1>" + cache + r"\2"),
+    (r"(<db>)",
+     r"\1\n\t\t\t\t\t<mdb_address>%s</mdb_address>\n\t\t\t\t\t<mdb_port>3306</mdb_port>"
+     r"\n\t\t\t\t\t<sdb_address>%s</sdb_address>\n\t\t\t\t\t<sdb_port>3306</sdb_port>" % (db, db)),
+    (r"(<memcache>)",
+     r"\1\n\t\t\t\t\t<lc_address>%s</lc_address>\n\t\t\t\t\t<lc_port>11211</lc_port>"
+     r"\n\t\t\t\t\t<db_address>%s</db_address>\n\t\t\t\t\t<db_port>11211</db_port>" % (cache, cache)),
+    (r"(<allowed_hosts>.*?<host>127\.0\.0\.1</host>)",
+     r"\1\n\t\t\t<host>%s.1-%s.254</host>" % (net, net)),
+])
+edit("phpproxy/conf/module.xml", [
+    (r"(<name>stat</name>.*?<host>)127\.0\.0\.1(</host>)", r"\g<1>" + data + r"\2"),
+    (r"(<name>battle</name>.*?<host>)127\.0\.0\.1(</host>)", r"\g<1>" + battle + r"\2"),
+    (r"(<name>data</name>.*?<host>)127\.0\.0\.1(</host>)", r"\g<1>" + data + r"\2"),
+])
+PY
+
+# 4. PHP (runs in logic): MySQL is the db container; scripts reach lcserver's private port
+#    locally and dataproxy on its own address; the recharge API is served by web:10001.
+for f in www/core/config.php www/_admincp_v4/app/DbConfig.php \
+         rpcfw/lib/api/hzw_addhero.php rpcfw/lib/api/hzw_mail.php rpcfw/lib/api/hzw_recharge.php; do
+    keep "$f"
+    sed -i "s/192\.168\.0\.142/$DB/g" "$f"
+    grep -q "$DB" "$f"
+done
+f=rpcfw/optool/conf/Server.cfg.php; keep "$f"
+sed -i -e "s/\(LCSERVER_PUBLIC_HOST *= *'\)192\.168\.0\.142'/\1$LOGIC'/" \
+       -e "s/\(LCSERVER_PRIVATE_HOST *= *'\)192\.168\.0\.142'/\1127.0.0.1'/" \
+       -e "s/\(DATAPROXY_LISTEN_HOST *= *'\)192\.168\.0\.142'/\1$DATA'/" "$f"
+! grep -q 192.168.0.142 "$f"
+f=rpcfw/conf/WhiteList.cfg.php; keep "$f"
+sed -i "s/'192\.168\.0\.142'/'$LOGIC','$WEB'/" "$f"
+grep -q "'$WEB'" "$f"
+f=www/app/dh/ajax.php; keep "$f"
+sed -i "s#http://192\.168\.0\.142:10001/#http://$WEB:10001/#" "$f"
+grep -q "http://$WEB:10001/" "$f"
+
+# 5. nginx (web): PHP is executed by php-fpm in logic (same file paths in both containers).
+f=programs/nginx/conf/nginx.conf; keep "$f"
+sed -i "s#fastcgi_pass   127\.0\.0\.1:5555;#fastcgi_pass   $LOGIC:5555;#" "$f"
+! grep -q 'fastcgi_pass *127\.0\.0\.1' "$f"
+
+chown 500:500 lcserver/conf/game20002.xml dataproxy/conf/config.xml phpproxy/conf/module.xml \
+    www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \
+    rpcfw/lib/api/hzw_*.php rpcfw/optool/conf/Server.cfg.php rpcfw/conf/WhiteList.cfg.php
+echo "patch-for-split: done ($N.0/24)"

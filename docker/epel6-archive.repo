@@ -1,0 +1,6 @@
+[epel6-archive]
+name=EPEL 6 (archive) - x86_64
+baseurl=https://archives.fedoraproject.org/pub/archive/epel/6/x86_64/
+enabled=0
+gpgcheck=1
+gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-6

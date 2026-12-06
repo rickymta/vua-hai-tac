@@ -1,0 +1,9 @@
+# Only the files written for this project are tracked; game sources, assets and
+# tools are large third-party material and stay untracked.
+/*
+!/.gitignore
+!/admin/
+!/docker/
+!/docs/
+!/INVESTIGATION.md
+/docker/*.log

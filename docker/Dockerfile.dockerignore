@@ -1,0 +1,26 @@
+# Build context is the project root (E:\DATA\Games\VHT), which also holds the
+# 30 GB VMware VM and the .7z archives. Send only what the image needs.
+*
+!source/home/pirate/**
+!assets/T9NuoYa/**
+!assets/WebRes/**
+!ruffle/T9NuoYa_ruffle.html
+!ruffle/ws_tcp_bridge.py
+!ruffle/patched/rf/Main.swf
+!Tool/ruffle/ruffle.js
+!Tool/ruffle/*.wasm
+!Tool/ruffle/LICENSE_*
+!docker/epel7-archive.repo
+!docker/patch-for-docker.sh
+!docker/entrypoint.sh
+!docker/patch-for-split.sh
+!docker/vht-service.sh
+
+# never ship these even if present
+# zip backup of assets/ (1.5 GB, not used by the game)
+assets/T9NuoYa/assets.zip
+**/*.log
+**/*.log.wf
+source/home/pirate/programs/mysql/var/mysql.pid
+source/home/pirate/programs/mysql/var/*.sock
+source/home/pirate/lcserver/.run.tmp

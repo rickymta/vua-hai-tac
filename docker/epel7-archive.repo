@@ -1,0 +1,6 @@
+[epel7-archive]
+name=EPEL 7 (archive) - x86_64
+baseurl=https://archives.fedoraproject.org/pub/archive/epel/7/x86_64/
+enabled=0
+gpgcheck=1
+gpgkey=https://dl.fedoraproject.org/pub/epel/RPM-GPG-KEY-EPEL-7
