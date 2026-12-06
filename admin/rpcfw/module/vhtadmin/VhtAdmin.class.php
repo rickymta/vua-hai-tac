@@ -370,20 +370,78 @@ class VhtAdmin
         return $sum;
     }
 
-    // Cấp tối đa của phòng thuyền và nghiên cứu: hết bảng CABIN_LV / ST_LV.
-    public static function shipTechMaxLevel()
+    private static function tableMax($table, $id)
+    {
+        $t = btstore_get()->$table;
+        if (!isset($t[$id])) {
+            return null;
+        }
+        $max = 0;
+        foreach ($t[$id] as $lv => $cost) {
+            $max = max($max, intval($lv));
+        }
+        return $max;
+    }
+
+    // Cấp tối đa của một phòng thuyền: hết bảng CABIN_LV[id] (SailboatLogic::checkUpdateCondition đọc CABIN_LV[id][cấp]).
+    public static function cabinMaxLevel($cabinId)
+    {
+        return self::tableMax('CABIN_LV', intval($cabinId));
+    }
+
+    // Cấp tối đa theo một bảng chi phí nghiên cứu ST_LV[costId].
+    public static function stCostMaxLevel($costId)
+    {
+        return self::tableMax('ST_LV', intval($costId));
+    }
+
+    // Cấp tối đa của một nghiên cứu: hết bảng ST_LV[TECH[id].cost_id] (SciTechLogic::plusSciTechLv). null nếu không rõ.
+    public static function techMaxLevel($stId)
+    {
+        $tech = btstore_get()->TECH;
+        if (!isset($tech[intval($stId)]) || empty($tech[intval($stId)]['cost_id'])) {
+            return null;
+        }
+        return self::stCostMaxLevel(intval($tech[intval($stId)]['cost_id']));
+    }
+
+    // Cấp đích của từng mục: min($level, tối đa riêng của mục). Không rõ tối đa (null) thì giữ nguyên cấp hiện tại.
+    public static function capLevels(array $levels, $level, array $maxById)
     {
         $res = array();
+        foreach ($levels as $id => $cur) {
+            $max = isset($maxById[$id]) ? $maxById[$id] : null;
+            $res[$id] = ($max === null) ? intval($cur) : min(intval($level), intval($max));
+        }
+        return $res;
+    }
+
+    // Cấp đích của mọi phòng thuyền và mọi nghiên cứu khi đặt cấp $level ($cabins, $sci: id => cấp hiện tại).
+    public static function shipTargets(array $cabins, array $sci, $level)
+    {
+        $cm = array();
+        foreach ($cabins as $id => $lv) {
+            $cm[$id] = self::cabinMaxLevel($id);
+        }
+        $sm = array();
+        foreach ($sci as $id => $lv) {
+            $sm[$id] = self::techMaxLevel($id);
+        }
+        return array('cabins' => self::capLevels($cabins, $level, $cm), 'sci' => self::capLevels($sci, $level, $sm));
+    }
+
+    // Cấp lớn nhất có phòng thuyền hoặc nghiên cứu đạt được (giới hạn trên của ô nhập; từng mục còn dừng ở tối đa riêng).
+    public static function shipTechMaxLevel()
+    {
+        $max = 0;
         foreach (array('CABIN_LV', 'ST_LV') as $name) {
-            $max = 0;
             foreach (btstore_get()->$name as $id => $levels) {
                 foreach ($levels as $lv => $cost) {
                     $max = max($max, intval($lv));
                 }
             }
-            $res[] = $max;
         }
-        return min($res);
+        return $max;
     }
 
     // Số lần chuyển sinh mặc định khi đặt cấp đồng đội, như addPartnerHeroLevel: floor((cấp - 45) / 5), trong [0, tối đa].
@@ -392,19 +450,61 @@ class VhtAdmin
         return intval(max(0, min(floor(($level - 45) / 5), HeroConf::MAX_REBIRTH_NUM)));
     }
 
-    // Phần ghi của setLevel('partner_hero'): hid => cột cần ghi. Bỏ tướng chính và tướng đã đúng cấp lẫn chuyển sinh.
-    // Đổi cấp thì exp về 0 (exp cũ có thể vượt mốc cấp mới làm tướng tự lên cấp) và cập nhật upgrade_time như HeroObj::addExp.
+    // Mốc chuyển sinh mở từng ô trái ác quỷ của tướng: vị trí => số lần chuyển sinh cần (CREATURES[htid].devilFruitSkill).
+    public static function daimonThresholds($htid)
+    {
+        $res = array();
+        $c = btstore_get()->CREATURES[intval($htid)];
+        foreach ($c[CreatureInfoKey::devilFruitSkill] as $pos => $rebirthDmTid) {
+            $res[intval($pos)] = intval($rebirthDmTid[0]);
+        }
+        return $res;
+    }
+
+    /**
+     * Phần ghi của setLevel('partner_hero'): hid => cột cần ghi. Chỉ nâng: tướng nào đang có cấp hoặc chuyển sinh cao
+     * hơn đích thì giữ phần cao hơn (max(hiện tại, đích) cho từng cột). Bỏ tướng chính.
+     *  - Nâng cấp: exp về 0 (exp cũ có thể vượt mốc cấp mới làm tướng tự lên cấp), upgrade_time như HeroObj::addExp.
+     *  - Nâng chuyển sinh: mở mọi ô trái ác quỷ có mốc trong (cũ, mới], như HeroObj::openDaimonPos chạy ở từng lần
+     *    chuyển sinh (game chỉ mở ô khi số lần chuyển sinh BẰNG mốc, nên nhảy cóc mà không mở thì mất ô vĩnh viễn);
+     *    ô đã mở giữ nguyên. va_hero ghi cùng lần.
+     */
     public static function partnerChanges(array $rows, $level, $rebirth, $now)
     {
         $res = array();
         foreach ($rows as $r) {
-            if (HeroUtil::isMasterHero(intval($r['htid']))) {
+            $htid = intval($r['htid']);
+            if (HeroUtil::isMasterHero($htid)) {
                 continue;
             }
-            if (intval($r['level']) != $level) {
-                $res[intval($r['hid'])] = array('level' => $level, 'rebirthNum' => $rebirth, 'exp' => 0, 'upgrade_time' => $now);
-            } else if (intval($r['rebirthNum']) != $rebirth) {
-                $res[intval($r['hid'])] = array('rebirthNum' => $rebirth);
+            $curLevel = intval($r['level']);
+            $curRebirth = intval($r['rebirthNum']);
+            $set = array();
+            if ($level > $curLevel) {
+                $set['level'] = $level;
+            }
+            if ($rebirth > $curRebirth) {
+                $set['rebirthNum'] = $rebirth;
+            }
+            if ($level > $curLevel) {
+                $set['exp'] = 0;
+                $set['upgrade_time'] = $now;
+            }
+            if ($rebirth > $curRebirth) {
+                $va = (isset($r['va_hero']) && is_array($r['va_hero'])) ? $r['va_hero'] : array();
+                $opened = false;
+                foreach (self::daimonThresholds($htid) as $pos => $need) {
+                    if ($need > $curRebirth && $need <= $rebirth && !isset($va['daimonApple'][$pos])) {
+                        $va['daimonApple'][$pos] = 0;
+                        $opened = true;
+                    }
+                }
+                if ($opened) {
+                    $set['va_hero'] = $va;
+                }
+            }
+            if (!empty($set)) {
+                $res[intval($r['hid'])] = $set;
             }
         }
         return $res;
@@ -614,7 +714,7 @@ class VhtAdmin
     private static function heroRows($uid)
     {
         $data = new CData();
-        $rows = $data->select(array('hid', 'htid', 'level', 'rebirthNum', 'exp'))->from('t_hero')
+        $rows = $data->select(array('hid', 'htid', 'level', 'rebirthNum', 'exp', 'va_hero'))->from('t_hero')
             ->where(array('uid', '=', $uid))->query();
         return is_array($rows) ? $rows : array();
     }
@@ -685,7 +785,8 @@ class VhtAdmin
         if ($m === null) {
             return 'not_open';
         }
-        // Phòng thuyền không vượt cấp người chơi (SailboatLogic::upgradeCabinLv) và hết bảng CABIN_LV / ST_LV.
+        // Phòng thuyền không vượt cấp người chơi (SailboatLogic::upgradeCabinLv). Từng phòng/nghiên cứu còn dừng ở cấp tối
+        // đa của bảng riêng (shipTargets), để không có cấp nào mà bảng của game không có.
         self::checkRange('ship_tech level', $level, 1, min(intval($m['level']), self::shipTechMaxLevel()));
         // Không dùng SailboatInfo/MyBoat: chưa có thuyền thì chúng tạo thuyền mới.
         $boat = SailboatDao::getBoatInfoByUid($uid, array('va_boat_info'));
@@ -693,36 +794,39 @@ class VhtAdmin
             return 'not_open';
         }
         $va = $boat['va_boat_info'];
-        $changed = false;
+        $cabins = array();
         if (isset($va['cabin_id_lv']) && is_array($va['cabin_id_lv'])) {
             foreach ($va['cabin_id_lv'] as $id => $cabin) {
-                if (intval($cabin['level']) != $level) {
-                    $va['cabin_id_lv'][$id]['level'] = $level;
-                    $changed = true;
-                }
+                $cabins[$id] = intval($cabin['level']);
             }
         }
-        if ($changed) {
+        // Nghiên cứu: như updateLevelRoomShipTechnology, chưa có dòng thì bỏ qua (MySciTech sẽ tạo dòng mới).
+        $st = SciTechDao::getStInfo($uid);
+        $sci = array();
+        if ($st !== false && isset($st['va_st_info']['st_id_lv']) && is_array($st['va_st_info']['st_id_lv'])) {
+            foreach ($st['va_st_info']['st_id_lv'] as $id => $tech) {
+                $sci[$id] = intval($tech['lv']);
+            }
+        }
+        $target = self::shipTargets($cabins, $sci, $level);
+        if ($target['cabins'] !== $cabins) {
+            foreach ($target['cabins'] as $id => $lv) {
+                $va['cabin_id_lv'][$id]['level'] = $lv;
+            }
             SailboatDao::updateBoatInfo($uid, array('va_boat_info' => $va));
             self::dropSession('boat.boatInfo');
             EnUser::modifyBattleInfo();
         }
-        // Nghiên cứu: như updateLevelRoomShipTechnology, chưa có dòng thì bỏ qua (MySciTech sẽ tạo dòng mới).
-        $st = SciTechDao::getStInfo($uid);
-        if ($st !== false && isset($st['va_st_info']['st_id_lv']) && is_array($st['va_st_info']['st_id_lv'])) {
-            $need = false;
-            foreach ($st['va_st_info']['st_id_lv'] as $id => $tech) {
-                if (intval($tech['lv']) != $level) {
-                    $need = true;
-                }
+        if ($target['sci'] !== $sci) {
+            // Không dùng MySciTech::upSciTechLv: hàm đó ghi cùng một cấp cho mọi nghiên cứu, bỏ qua tối đa riêng.
+            // Ghi va_st_info qua SciTechDao như MySciTech::save(), rồi bỏ bản sao sailboat.sci trong phiên.
+            $vaSt = $st['va_st_info'];
+            foreach ($target['sci'] as $id => $lv) {
+                $vaSt['st_id_lv'][$id]['lv'] = $lv;
             }
-            if ($need) {
-                // Hàm của game (lệnh console upSciTechLv): đặt mọi nghiên cứu về một cấp, save() ghi database và
-                // đánh dấu tính lại thông tin chiến đấu; phiên sailboat.sci được cập nhật luôn.
-                $sci = new MySciTech();
-                $sci->upSciTechLv($level);
-                $sci->save();
-            }
+            SciTechDao::updStInfo($uid, array('va_st_info' => $vaSt));
+            self::dropSession('sailboat.sci');
+            EnUser::modifyBattleInfo();
         }
         return 'ok';
     }

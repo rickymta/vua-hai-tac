@@ -146,6 +146,7 @@ function t_astrolabe_max()
     return $n;
 }
 
+// Cấp lớn nhất mà ít nhất một phòng/nghiên cứu đạt được (từng mục còn dừng ở tối đa riêng của nó).
 function t_ship_max()
 {
     Rpcfw::boot();
@@ -159,7 +160,7 @@ function t_ship_max()
         }
         $m[] = $mx;
     }
-    return min($m);
+    return max($m);
 }
 
 function t_vhtadmin()
@@ -203,6 +204,9 @@ function test_definitions()
     }
     $d = Actions::find('level_partner_hero');
     t_assert_eq(HeroConf::MAX_REBIRTH_NUM, $d['rebirth_max'], 'rebirth_max đồng đội');
+    t_assert_true(strpos($d['note'], 'Chỉ nâng') === 0, 'ghi chú đồng đội nói chỉ nâng: ' . $d['note']);
+    $d = Actions::find('level_ship_tech');
+    t_assert_true(strpos($d['note'], 'tối đa riêng') !== false, 'ghi chú phòng thuyền nói về tối đa riêng: ' . $d['note']);
     foreach (array('stars_treasure', 'stars_smelting') as $key) {
         $d = Actions::find($key);
         t_assert_eq(0, $d['min'], 'min: ' . $key);
@@ -234,24 +238,22 @@ function test_non_string_kind_rejected()
     }
 }
 
-function t_pick_new_htid()
+// Danh sách cố định các tướng rẻ nhất: sao (CreatureInfoKey::starLevel) 5-6 và phẩm chất (quality) 1-2, thấp nhất
+// trong danh mục (tướng chính bộ Mũ Rơm là sao 10-12, phẩm chất 4-6): Laboon, Sư tử Richie, Bò biển Mohmoo, Helmeppo.
+// Mỗi lần chạy thêm tướng đầu tiên chưa có; có đủ cả 4 rồi thì chỉ thử phần từ chối. Tài khoản thử nhận tối đa 4 tướng.
+function t_cheap_htids()
 {
-    $owned = Readers::heroes(T_UID);
-    $st = Db::game()->prepare('SELECT DISTINCT htid FROM t_hero WHERE uid = ?');
-    $st->execute(array(T_UID));
-    $rows = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-    $all = array();
-    foreach (Catalog::heroes() as $h) {
-        $all[] = (int)$h['htid'];
+    return array(10031, 10034, 10030, 10032);
+}
+
+function test_cheap_htids_are_cheap()
+{
+    Rpcfw::boot();
+    foreach (t_cheap_htids() as $htid) {
+        $c = btstore_get()->CREATURES[$htid];
+        t_assert_true(Catalog::heroName($htid) !== null, 'htid ' . $htid . ' có trong danh mục');
+        t_assert_true($c[CreatureInfoKey::starLevel] <= 6 && $c[CreatureInfoKey::quality] <= 2, 'htid ' . $htid . ' là tướng rẻ');
     }
-    sort($all);
-    foreach ($all as $htid) {
-        if (!isset(UserConf::$MASTER_HEROES[$htid]) && !in_array($htid, $owned, true) && !in_array($htid, $rows, true)
-            && isset(btstore_get()->CREATURES[$htid])) {
-            return $htid;
-        }
-    }
-    throw new Exception('không tìm được htid chưa có');
 }
 
 function test_hero_add_and_exists()
@@ -261,8 +263,21 @@ function test_hero_add_and_exists()
     t_refused('hero_add', array('htid' => 999999), 'Tướng không có trong danh mục');
     t_refused('hero_add', array('htid' => 'abc'), 'Mã tướng phải là số nguyên');
     $before = Readers::heroes(T_UID);
-    $htid = t_pick_new_htid();
-    echo "  (thêm tướng htid $htid vào uid " . T_UID . ", để lại trên tài khoản thử)\n";
+    $htid = null;
+    foreach (t_cheap_htids() as $h) {
+        if (!in_array($h, $before, true)) {
+            $htid = $h;
+            break;
+        }
+    }
+    if ($htid === null) {
+        $h = t_cheap_htids();
+        echo '  (bỏ qua phần thêm tướng: uid ' . T_UID . ' đã có cả ' . implode(', ', $h) . "; chỉ thử phần từ chối)\n";
+        t_refused('hero_add', array('htid' => $h[0]), 'Người chơi đã có tướng này');
+        t_assert_eq($before, Readers::heroes(T_UID), 'không đổi gì');
+        return;
+    }
+    echo "  (thêm tướng rẻ htid $htid vào uid " . T_UID . ", để lại trên tài khoản thử)\n";
     $r = t_act('hero_add', array('htid' => $htid));
     t_assert_true($r['ok'], 'hero_add ok: ' . $r['message']);
     $after = Readers::heroes(T_UID);
@@ -441,6 +456,12 @@ function test_level_partner_and_ship_refused()
     $shipCap = min($main['level'], t_ship_max());
     t_refused('level_ship_tech', array('level' => $shipCap + 1), 'Cấp phải từ 1 đến ' . $shipCap);
     t_refused('level_ship_tech', array('level' => 0), 'Cấp phải từ 1 đến ' . $shipCap);
+    // Chỉ nâng: đích thấp hơn mọi đồng đội thì không có gì thay đổi (không gọi lcserver); gọi thẳng VhtAdmin trong
+    // lcserver cũng không ghi gì.
+    $r = t_act('level_partner_hero', array('level' => 1, 'rebirth' => 0));
+    t_assert_true($r['ok'] && $r['message'] === 'Không có gì thay đổi', 'đồng đội cấp 1 / chuyển sinh 0: ' . $r['message']);
+    GameWrite::callAdmin(T_UID, 'setLevel', array('partner_hero', 1, 0));
+    usleep(1500000);
     $st->execute(array(T_UID));
     t_assert_eq($heroes, $st->fetchAll(PDO::FETCH_ASSOC), 't_hero không đổi');
     $r = Readers::levels(T_UID, 'ship_tech');
@@ -449,24 +470,78 @@ function test_level_partner_and_ship_refused()
     t_assert_eq(count($heroes) - 1, count($r), 'Readers đọc mọi đồng đội (trừ tướng chính)');
 }
 
-// Phần tính toán của setLevel đồng đội (hàm thuần, không ghi): bỏ tướng chính, bỏ tướng đã đúng cấp và chuyển sinh,
-// tướng đổi cấp thì exp về 0.
+// Phần tính toán của setLevel đồng đội (hàm thuần, không ghi): chỉ nâng, không bao giờ hạ cấp hay chuyển sinh của
+// tướng đang cao hơn; bỏ tướng chính; đổi cấp thì exp về 0; chuyển sinh tăng qua mốc nào thì mở ô trái ác quỷ của mốc đó
+// (như HeroObj::openDaimonPos, mốc lấy từ CREATURES[htid].devilFruitSkill), ghi va_hero cùng lần.
 function test_partner_changes_plan()
 {
     t_vhtadmin();
+    $th = VhtAdmin::daimonThresholds(30017);
+    t_assert_true(count($th) >= 2, 'có mốc trái ác quỷ cho 30017: ' . json_encode($th));
+    $hi = max($th);
+    $va = array('daimonApple' => array(), 'arming' => array(5 => 7));
     $rows = array(
-        array('hid' => 1, 'htid' => 11002, 'level' => 10, 'rebirthNum' => 0, 'exp' => 5),
-        array('hid' => 2, 'htid' => 30017, 'level' => 50, 'rebirthNum' => 1, 'exp' => 0),
-        array('hid' => 3, 'htid' => 30036, 'level' => 40, 'rebirthNum' => 1, 'exp' => 77),
-        array('hid' => 4, 'htid' => 30036, 'level' => 50, 'rebirthNum' => 2, 'exp' => 9),
+        array('hid' => 1, 'htid' => 11002, 'level' => 10, 'rebirthNum' => 0, 'exp' => 5, 'va_hero' => array()),
+        array('hid' => 2, 'htid' => 30017, 'level' => 50, 'rebirthNum' => 1, 'exp' => 0, 'va_hero' => $va),
+        array('hid' => 3, 'htid' => 30036, 'level' => 40, 'rebirthNum' => 1, 'exp' => 77, 'va_hero' => array()),
+        array('hid' => 4, 'htid' => 30036, 'level' => 60, 'rebirthNum' => 2, 'exp' => 9, 'va_hero' => array()),
+        array('hid' => 5, 'htid' => 30017, 'level' => 10, 'rebirthNum' => 0, 'exp' => 3, 'va_hero' => $va),
+        array('hid' => 6, 'htid' => 30017, 'level' => 10, 'rebirthNum' => $hi, 'exp' => 3,
+            'va_hero' => array('daimonApple' => array(0 => 123))),
     );
     $c = VhtAdmin::partnerChanges($rows, 50, 1, 1234);
-    t_assert_eq(array(3, 4), array_keys($c), 'chỉ tướng cần đổi');
-    t_assert_eq(array('level' => 50, 'rebirthNum' => 1, 'exp' => 0, 'upgrade_time' => 1234), $c[3], 'đổi cấp: exp về 0');
-    t_assert_eq(array('rebirthNum' => 1), $c[4], 'chỉ đổi chuyển sinh: giữ exp');
+    t_assert_eq(array(3, 5, 6), array_keys($c), 'chỉ tướng cần nâng (tướng chính, tướng đã đủ/hơn bị bỏ qua)');
+    t_assert_eq(array('level' => 50, 'exp' => 0, 'upgrade_time' => 1234), $c[3], 'chỉ nâng cấp: exp về 0, giữ chuyển sinh');
+    t_assert_eq(50, $c[6]['level'], 'tướng chuyển sinh cao hơn vẫn được nâng cấp');
+    t_assert_true(!isset($c[6]['rebirthNum']) && !isset($c[6]['va_hero']), 'không hạ chuyển sinh, không đụng va_hero');
+    // hid 5: chuyển sinh 0 -> 1 mở các ô có mốc 1.
+    $want = array();
+    foreach ($th as $pos => $need) {
+        if ($need >= 1 && $need <= 1) {
+            $want[$pos] = 0;
+        }
+    }
+    t_assert_eq(1, $c[5]['rebirthNum'], 'chuyển sinh 0 -> 1');
+    t_assert_eq($want, $c[5]['va_hero']['daimonApple'], 'mở ô của mốc 1');
+    t_assert_eq(array(5 => 7), $c[5]['va_hero']['arming'], 'giữ phần khác của va_hero');
+    // Nhảy 0 -> mốc cao nhất: mở mọi ô có mốc trong (0, cao nhất], giữ ô đã mở (có trái bên trong).
+    $c = VhtAdmin::partnerChanges(array(
+        array('hid' => 7, 'htid' => 30017, 'level' => 10, 'rebirthNum' => 0, 'exp' => 0,
+            'va_hero' => array('daimonApple' => array(99 => 555))),
+    ), 10, $hi, 1);
+    $want = array(99 => 555);
+    foreach ($th as $pos => $need) {
+        if ($need >= 1 && $need <= $hi) {
+            $want[$pos] = 0;
+        }
+    }
+    ksort($want);
+    $got = $c[7]['va_hero']['daimonApple'];
+    ksort($got);
+    t_assert_eq($want, $got, 'nhảy 0 -> ' . $hi . ' mở mọi ô đã qua mốc');
+    t_assert_eq(array('rebirthNum', 'va_hero'), array_keys($c[7]), 'cùng cấp: chỉ ghi chuyển sinh và va_hero');
+    // Mục tiêu thấp hơn mọi tướng: không ghi gì.
+    t_assert_eq(array(), VhtAdmin::partnerChanges($rows, 1, 0, 1), 'không bao giờ hạ');
     t_assert_eq(3, VhtAdmin::defaultRebirth(60), 'chuyển sinh mặc định như hàm cũ: floor((60-45)/5)');
     t_assert_eq(0, VhtAdmin::defaultRebirth(30), 'chuyển sinh mặc định không âm');
     t_assert_eq(HeroConf::MAX_REBIRTH_NUM, VhtAdmin::defaultRebirth(200), 'chuyển sinh mặc định không vượt tối đa');
+}
+
+// Phòng thuyền/nghiên cứu: mỗi phòng và mỗi nghiên cứu dừng ở cấp tối đa của bảng riêng của nó (CABIN_LV[id],
+// ST_LV[TECH[id].cost_id]). Dữ liệu thật có bảng ST_LV 20001 chỉ tới cấp 41.
+function test_ship_targets_capped_per_id()
+{
+    t_vhtadmin();
+    t_assert_eq(41, VhtAdmin::stCostMaxLevel(20001), 'ST_LV 20001 tối đa 41');
+    t_assert_eq(200, VhtAdmin::stCostMaxLevel(10001), 'ST_LV 10001 tối đa 200');
+    t_assert_eq(200, VhtAdmin::techMaxLevel(10001), 'nghiên cứu 10001 (cost 10001) tối đa 200');
+    t_assert_eq(null, VhtAdmin::techMaxLevel(99999), 'nghiên cứu không có trong TECH: không biết giới hạn');
+    t_assert_eq(200, VhtAdmin::cabinMaxLevel(3), 'phòng 3 tối đa 200');
+    t_assert_eq(array(1 => 120, 2 => 41, 3 => 7), VhtAdmin::capLevels(array(1 => 5, 2 => 10, 3 => 7), 120,
+        array(1 => 200, 2 => 41, 3 => null)), 'cấp đích = min(L, tối đa riêng); không biết tối đa thì giữ nguyên');
+    t_assert_eq(array(2 => 30), VhtAdmin::capLevels(array(2 => 50), 30, array(2 => 41)), 'hạ cấp vẫn theo L');
+    $t = VhtAdmin::shipTargets(array(3 => 182), array(10001 => 144, 99999 => 5), 150);
+    t_assert_eq(array('cabins' => array(3 => 150), 'sci' => array(10001 => 150, 99999 => 5)), $t, 'shipTargets dùng dữ liệu game');
 }
 
 function t_stars_pdo_free_restore($kind, $orig)
@@ -532,5 +607,6 @@ function t_cleanup_audit()
 
 register_shutdown_function('t_cleanup_audit');
 t_run(array('test_definitions', 'test_non_string_kind_rejected', 'test_main_hero_exp_table', 'test_partner_changes_plan',
+    'test_ship_targets_capped_per_id', 'test_cheap_htids_are_cheap',
     'test_hero_add_and_exists', 'test_reset_each_kind', 'test_level_main_hero', 'test_level_astrolabe',
     'test_level_partner_and_ship_refused', 'test_stars_treasure_and_smelting', 'test_not_open_treasure'));

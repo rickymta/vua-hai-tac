@@ -89,11 +89,14 @@ class Actions
                 'Đặt cấp tướng chính; kinh nghiệm dư về 0, tổng kinh nghiệm tính theo bảng của game. '
                 . 'Hạ cấp tướng chính không hạ cấp đồng đội và phòng thuyền.'),
             'partner_hero' => array('Cấp và chuyển sinh đồng đội',
-                'Đặt cùng một cấp và số lần chuyển sinh cho mọi đồng đội (cả tướng ở quán rượu); cấp tối đa bằng cấp tướng chính. '
-                . 'Bỏ trống chuyển sinh thì lấy như trang cũ: (cấp − 45) / 5, làm tròn xuống.'),
+                'Chỉ nâng, không bao giờ hạ: mọi đồng đội (cả tướng ở quán rượu) có cấp hoặc số lần chuyển sinh thấp hơn '
+                . 'thì được nâng lên mức đã chọn; tướng đang cao hơn giữ nguyên. Cấp tối đa bằng cấp tướng chính. '
+                . 'Bỏ trống chuyển sinh thì lấy như trang cũ: (cấp − 45) / 5, làm tròn xuống. '
+                . 'Nâng chuyển sinh thì mở các ô trái ác quỷ của những mốc đã vượt qua.'),
             'astrolabe' => array('Cấp tinh bàn', 'Đặt cấp tinh bàn chính; tổng kinh nghiệm tính theo bảng của game.'),
             'ship_tech' => array('Cấp phòng thuyền và nghiên cứu',
-                'Đặt cùng một cấp cho mọi phòng thuyền và mọi nghiên cứu; tối đa bằng cấp tướng chính.'),
+                'Đặt cùng một cấp cho mọi phòng thuyền và mọi nghiên cứu; tối đa bằng cấp tướng chính. '
+                . 'Phòng hoặc nghiên cứu nào có cấp tối đa riêng thấp hơn thì dừng ở cấp tối đa riêng đó.'),
         );
     }
 
@@ -495,19 +498,16 @@ class Actions
                 return $cur['level'] === $level && (!$exact
                     || $cur['all_levlup_exp'] === VhtAdmin::astrolabeAllExp($level));
             case 'partner_hero':
+                // Chỉ nâng: tướng đang cao hơn đích giữ nguyên, nên chỉ cần mọi đồng đội đạt ít nhất đích.
                 foreach ($cur as $h) {
-                    if ($h['level'] !== $level || $h['rebirthNum'] !== $rebirth) {
+                    if ($h['level'] < $level || $h['rebirthNum'] < $rebirth) {
                         return false;
                     }
                 }
                 return true;
             case 'ship_tech':
-                foreach (array_merge(array_values($cur['cabins']), array_values($cur['sci'])) as $lv) {
-                    if ($lv !== $level) {
-                        return false;
-                    }
-                }
-                return true;
+                // Từng phòng/nghiên cứu ở min(cấp, tối đa riêng của nó), như VhtAdmin ghi.
+                return VhtAdmin::shipTargets($cur['cabins'], $cur['sci'], $level) === $cur;
         }
         return false;
     }
@@ -565,9 +565,10 @@ class Actions
             return self::noResponse($before, $after);
         }
         if ($kind === 'partner_hero') {
-            $msg = count($after) . ' đồng đội: cấp ' . $level . ', chuyển sinh ' . $rebirth;
+            $msg = count($after) . ' đồng đội: cấp ít nhất ' . $level . ', chuyển sinh ít nhất ' . $rebirth;
         } else if ($kind === 'ship_tech') {
-            $msg = count($after['cabins']) . ' phòng thuyền và ' . count($after['sci']) . ' nghiên cứu: cấp ' . $level;
+            $msg = count($after['cabins']) . ' phòng thuyền và ' . count($after['sci']) . ' nghiên cứu: cấp ' . $level
+                . ' (hoặc cấp tối đa riêng nếu thấp hơn)';
         } else {
             $msg = $before['level'] . ' → ' . $level;
         }
