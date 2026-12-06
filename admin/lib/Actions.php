@@ -418,7 +418,12 @@ class Actions
             return array('ok' => true, 'before' => $cur, 'after' => $cur, 'message' => 'Không có gì thay đổi', 'clamped' => false);
         }
         $note = isset($params['note']) && is_string($params['note']) ? $params['note'] : '';
-        $r = Wallet::add($p['portal']['account_id'], $value, $admin, $note);
+        try {
+            $r = Wallet::add($p['portal']['account_id'], $value, $admin, $note);
+        } catch (WalletUnconfirmedException $e) {
+            error_log('admin: Actions xu chưa xác nhận: ' . $e->getMessage());
+            return self::unconfirmed($cur, null);
+        }
         return array('ok' => $r['ok'], 'before' => $r['before'], 'after' => $r['after'],
             'message' => $r['message'], 'clamped' => false);
     }

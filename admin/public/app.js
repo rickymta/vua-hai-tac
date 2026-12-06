@@ -1016,7 +1016,7 @@
 
   /* ---------- xu portal ---------- */
 
-  var LEDGER_KINDS = { admin: 'Quản trị viên', card: 'Thẻ nạp' };
+  var LEDGER_KINDS = { admin: 'Quản trị viên', card: 'Thẻ nạp', transfer: 'Chuyển vào game', refund: 'Hoàn lại', bonus: 'Thưởng' };
 
   // Sổ xu (tối đa 20 dòng mới nhất). Ghi chú (có thể là mã thẻ đã nạp) hiện bằng textContent.
   function ledgerTable(portal) {
@@ -1147,7 +1147,7 @@
         api('POST', '/api/card_batch.php', { value: value, qty: qty, note: note }).then(function (d) {
           showCreated(d, value);
           toast('Đã tạo ' + fmt(d.count) + ' thẻ (lô ' + d.batch + ')', 'success');
-          st.batch = d.batch; st.status = ''; st.page = 1;
+          st.batch = d.batch; st.status = ''; statusSel.value = ''; st.page = 1;
           loadList();
         }, function (ex) {
           if (ex && ex.status === 401) { reportError(ex); return; }
@@ -1336,7 +1336,7 @@
     var out = h('div', {});
     function fillActions(list) {
       var seen = {};
-      list.concat([{ key: 'password', label: 'Đổi mật khẩu' }]).forEach(function (a) {
+      list.concat([{ key: 'password', label: 'Đổi mật khẩu' }, { key: 'card_create', label: 'Tạo thẻ nạp' }, { key: 'card_disable', label: 'Khoá thẻ nạp' }, { key: 'card_export', label: 'Xuất CSV thẻ nạp' }]).forEach(function (a) {
         if (seen[a.key]) { return; }
         seen[a.key] = true;
         action.appendChild(h('option', { value: a.key, text: a.label + ' (' + a.key + ')', selected: f.action === a.key }));

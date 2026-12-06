@@ -6,6 +6,11 @@ require_once dirname(__FILE__) . '/Cards.php';
  * Số dư xu của portal (cột account.dj, VARCHAR) và sổ portal_ledger, cùng quy ước với portal/www/portal/lib/wallet.php.
  * Người chơi ↔ tài khoản: pirate20002.t_user.pid = account.id.
  */
+/** Số dư có thể đã đổi mà sổ không khớp / không biết kết quả: người gọi phải báo "chưa xác nhận". */
+class WalletUnconfirmedException extends Exception
+{
+}
+
 class Wallet
 {
     const MAX_AMOUNT = 2000000000;
@@ -123,16 +128,26 @@ class Wallet
                 self::cut($admin . ':' . ($note === '' ? '' : ' ' . $note), 255)));
             $pdo->commit();
         } catch (Exception $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            if ($applied) {
-                // Số dư đã đổi nhưng sổ chưa ghi: hoàn lại để số dư khớp sổ.
-                try {
-                    self::apply($pdo, $accountId, -$amount);
-                } catch (Exception $e2) {
-                    error_log('admin: Wallet::add không hoàn lại được ' . $amount . ' xu cho tài khoản ' . $accountId);
+            try {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
                 }
+            } catch (Exception $e3) {
+            }
+            if (!$applied) {
+                // Chưa biết câu UPDATE đã áp dụng hay chưa (vd. mất phản hồi): không được coi là lỗi thường.
+                error_log('admin: Wallet::add không rõ kết quả UPDATE ' . $amount . ' xu cho tài khoản ' . $accountId);
+                throw new WalletUnconfirmedException($e->getMessage());
+            }
+            // Số dư đã đổi nhưng sổ chưa ghi: hoàn lại để số dư khớp sổ.
+            $reverted = false;
+            try {
+                $reverted = (self::apply($pdo, $accountId, -$amount) === 1);
+            } catch (Exception $e2) {
+            }
+            if (!$reverted) {
+                error_log('admin: Wallet::add không hoàn lại được ' . $amount . ' xu cho tài khoản ' . $accountId . ': ledger missing');
+                throw new WalletUnconfirmedException($e->getMessage());
             }
             throw $e;
         }
