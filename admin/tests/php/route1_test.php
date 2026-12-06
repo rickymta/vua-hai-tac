@@ -1,0 +1,203 @@
+<?php
+require_once dirname(__FILE__) . '/TestLib.php';
+require_once dirname(__FILE__) . '/../../lib/Config.php';
+require_once dirname(__FILE__) . '/../../lib/Db.php';
+require_once dirname(__FILE__) . '/../../lib/Rpcfw.php';
+require_once dirname(__FILE__) . '/../../lib/Audit.php';
+require_once dirname(__FILE__) . '/../../lib/Players.php';
+require_once dirname(__FILE__) . '/../../lib/GameWrite.php';
+require_once dirname(__FILE__) . '/../../lib/Readers.php';
+require_once dirname(__FILE__) . '/../../lib/Actions.php';
+
+const T_UID = 20400;
+const T_ADMIN = 't_test_route1';
+
+function t_pdo_value($field)
+{
+    $st = Db::game()->prepare('SELECT ' . $field . ' FROM t_user WHERE uid = ?');
+    $st->execute(array(T_UID));
+    return (int)$st->fetchColumn();
+}
+
+function t_audit_count($action)
+{
+    $st = Db::admin()->prepare('SELECT COUNT(*) FROM admin_log WHERE admin_username = ? AND action = ? AND target_uid = ?');
+    $st->execute(array(T_ADMIN, $action, T_UID));
+    return (int)$st->fetchColumn();
+}
+
+function t_run_action($key, $value, $uid = T_UID)
+{
+    return Actions::run($uid, $key, array('value' => $value), T_ADMIN, '127.0.0.1');
+}
+
+// Trả trường về giá trị gốc qua lcserver (delta), chờ xác nhận.
+function t_restore($field, $orig)
+{
+    Rpcfw::boot();
+    $cur = Readers::user(T_UID, $field);
+    if ($cur !== $orig) {
+        GameWrite::modifyUser(T_UID, $field, $orig - $cur);
+        GameWrite::waitFor(function () use ($field, $orig) {
+            return Readers::user(T_UID, $field) === $orig;
+        }, 8.0, 0.3);
+    }
+    if (Readers::user(T_UID, $field) !== $orig) {
+        throw new Exception('KHÔNG trả lại được ' . $field . ' về ' . $orig);
+    }
+}
+
+function test_belly_minus_then_plus()
+{
+    $orig = Readers::user(T_UID, 'belly_num');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('belly', -1000);
+        t_assert_true($r['ok'], 'trừ ok: ' . $r['message']);
+        t_assert_eq($orig - 1000, $r['after'], 'after = before - 1000');
+        t_assert_eq($r['after'], Readers::user(T_UID, 'belly_num'), 'Readers khớp after');
+        t_assert_eq($r['after'], t_pdo_value('belly_num'), 'PDO khớp after');
+        $r = t_run_action('belly', 1000);
+        t_assert_true($r['ok'], 'cộng ok: ' . $r['message']);
+        t_assert_eq($orig, $r['after'], 'trả lại giá trị gốc');
+    }, function () use ($orig) {
+        t_restore('belly_num', $orig);
+    });
+}
+
+function test_audit_written()
+{
+    $before = t_audit_count('belly');
+    test_belly_minus_then_plus();
+    t_assert_eq($before + 2, t_audit_count('belly'), 'thêm đúng hai dòng nhật ký');
+    $st = Db::admin()->prepare("SELECT COUNT(*) FROM admin_log WHERE admin_username = ? AND action = 'belly' AND target_uid = ? AND result = 'ok'");
+    $st->execute(array(T_ADMIN, T_UID));
+    t_assert_true((int)$st->fetchColumn() >= 2, 'có dòng result=ok');
+}
+
+function test_clamp_upper()
+{
+    $orig = Readers::user(T_UID, 'belly_num');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('belly', 2000000000);
+        t_assert_true($r['ok'], 'ok: ' . $r['message']);
+        t_assert_eq(2000000000, $r['after'], 'cắt về giới hạn');
+        t_assert_eq(true, $r['clamped'], 'clamped');
+        t_assert_true(strpos($r['message'], 'Đã cắt về giới hạn') !== false, 'message báo cắt');
+    }, function () use ($orig) {
+        t_restore('belly_num', $orig);
+    });
+}
+
+function test_clamp_lower()
+{
+    $orig = Readers::user(T_UID, 'gold_num');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('gold', -($orig + 5));
+        t_assert_true($r['ok'], 'ok: ' . $r['message']);
+        t_assert_eq(0, $r['after'], 'cắt về 0');
+        t_assert_eq(true, $r['clamped'], 'clamped');
+        t_assert_eq(0, t_pdo_value('gold_num'), 'PDO thấy 0');
+    }, function () use ($orig) {
+        t_restore('gold_num', $orig);
+    });
+}
+
+function test_vip_set()
+{
+    $orig = Readers::user(T_UID, 'vip');
+    $target = $orig >= 12 ? 11 : $orig + 1;
+    t_finally(function () use ($orig, $target) {
+        $r = t_run_action('vip', $target);
+        t_assert_true($r['ok'], 'đặt ok: ' . $r['message']);
+        t_assert_eq($target, $r['after'], 'after = target');
+        t_assert_eq($target, t_pdo_value('vip'), 'PDO thấy VIP mới');
+        $r = t_run_action('vip', $orig);
+        t_assert_true($r['ok'], 'trả ok: ' . $r['message']);
+        t_assert_eq($orig, $r['after'], 'về gốc');
+    }, function () use ($orig) {
+        t_restore('vip', $orig);
+    });
+}
+
+function test_zero_change_no_call()
+{
+    $orig = Readers::user(T_UID, 'belly_num');
+    $n = t_audit_count('belly');
+    $t0 = microtime(true);
+    $r = t_run_action('belly', 0);
+    $dt = microtime(true) - $t0;
+    t_assert_true($r['ok'], 'ok');
+    t_assert_eq('Không có gì thay đổi', $r['message'], 'message');
+    t_assert_eq($orig, $r['after'], 'không đổi');
+    t_assert_true($dt < 1.0, 'không chờ lcserver (' . $dt . ' s)');
+    t_assert_eq($n + 1, t_audit_count('belly'), 'vẫn ghi một dòng nhật ký');
+}
+
+function test_unknown_uid_rejected()
+{
+    $t0 = microtime(true);
+    $st = Db::admin()->prepare('SELECT COUNT(*) FROM admin_log WHERE admin_username = ? AND target_uid = 999999999');
+    $st->execute(array(T_ADMIN));
+    $n = (int)$st->fetchColumn();
+    $r = t_run_action('belly', 1, 999999999);
+    t_assert_eq(false, $r['ok'], 'ok=false');
+    t_assert_eq('Không tìm thấy người chơi', $r['message'], 'message');
+    t_assert_true(microtime(true) - $t0 < 1.0, 'trả về nhanh');
+    $st->execute(array(T_ADMIN));
+    t_assert_eq($n + 1, (int)$st->fetchColumn(), 'một dòng nhật ký lỗi');
+}
+
+function test_waitfor_times_out()
+{
+    $t0 = microtime(true);
+    $ok = GameWrite::waitFor(function () { return false; }, 1.0, 0.2);
+    $dt = microtime(true) - $t0;
+    t_assert_eq(false, $ok, 'hết giờ trả false');
+    t_assert_true($dt >= 0.9 && $dt < 2.0, 'mất ~1 s (' . $dt . ')');
+    t_assert_eq(true, GameWrite::waitFor(function () { return true; }, 1.0, 0.2), 'đúng ngay thì true');
+}
+
+function test_validation_errors_audited()
+{
+    $n = t_audit_count('belly');
+    $r = t_run_action('belly', 'abc');
+    t_assert_eq(false, $r['ok'], 'value lạ bị từ chối');
+    t_assert_eq('Số lượng phải là số nguyên', $r['message'], 'message');
+    $r2 = Actions::run(T_UID, 'khong_co', array(), T_ADMIN, '127.0.0.1');
+    t_assert_eq(false, $r2['ok'], 'action lạ bị từ chối');
+    t_assert_eq($n + 1, t_audit_count('belly'), 'một dòng cho belly lỗi');
+}
+
+function test_all_definitions()
+{
+    $keys = array();
+    foreach (Actions::all() as $a) {
+        foreach (array('key', 'group', 'label', 'route', 'kind', 'min', 'max', 'note') as $k) {
+            t_assert_true(array_key_exists($k, $a), 'thiếu ' . $k);
+        }
+        $keys[] = $a['key'];
+    }
+    foreach (array('belly', 'gold', 'experience', 'prestige', 'vip') as $k) {
+        t_assert_true(in_array($k, $keys), 'có ' . $k);
+    }
+}
+
+function test_modifyuser_rejects_bad_field()
+{
+    try {
+        GameWrite::modifyUser(T_UID, 'uid', 1);
+    } catch (Exception $e) {
+        return;
+    }
+    throw new Exception('phải ném lỗi với trường không hợp lệ');
+}
+
+function t_cleanup_audit()
+{
+    Db::admin()->prepare('DELETE FROM admin_log WHERE admin_username = ?')->execute(array(T_ADMIN));
+}
+
+register_shutdown_function('t_cleanup_audit');
+t_run(array('test_all_definitions', 'test_modifyuser_rejects_bad_field', 'test_waitfor_times_out',
+    'test_unknown_uid_rejected', 'test_validation_errors_audited', 'test_zero_change_no_call',
+    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_upper', 'test_clamp_lower', 'test_vip_set'));

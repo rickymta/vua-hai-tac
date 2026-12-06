@@ -16,6 +16,16 @@ function t_assert_true($cond, $msg)
     }
 }
 
+// Chạy $body rồi luôn chạy $cleanup (kể cả khi assert hỏng).
+function t_finally($body, $cleanup)
+{
+    try {
+        call_user_func($body);
+    } finally {
+        call_user_func($cleanup);
+    }
+}
+
 function t_run(array $tests)
 {
     $failed = 0;

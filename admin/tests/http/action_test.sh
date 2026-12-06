@@ -1,0 +1,66 @@
+#!/bin/bash
+# API thao tác: CSRF, kiểm tra đầu vào, uid lạ, danh sách thao tác.
+export MSYS_NO_PATHCONV=1
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$DIR/../lib.sh"
+FAIL=0
+COOKIE_JAR="$(cygpath -m "$(mktemp)" 2>/dev/null || mktemp)"
+PHP=/home/pirate/programs/php/bin/php
+INI=/home/pirate/programs/php/lib/php.ini
+USER_T=t_test_action
+PW=matkhau123
+
+sql() {
+  docker exec vht-db /home/pirate/programs/mysql/bin/mysql -uroot -S /home/pirate/programs/mysql/var/mysql.sock -e "$1" vht_admin
+}
+cleanup() {
+  sql "DELETE FROM admin_user WHERE username LIKE 't\\_test\\_%'; DELETE FROM admin_log WHERE admin_username LIKE 't\\_test\\_%';" >/dev/null 2>&1
+  if [ -n "$SESSION_LOG" ] && [ -s "$SESSION_LOG" ]; then
+    ids="$(sort -u "$SESSION_LOG" | sed "s/.*/'&'/" | paste -sd, -)"
+    sql "DELETE FROM admin_session WHERE id IN ($ids)" >/dev/null 2>&1
+  fi
+  rm -f "$COOKIE_JAR" "$COOKIE_JAR.hdr" "$COOKIE_JAR.body" "$SESSION_LOG"
+}
+trap cleanup EXIT
+cli() {
+  printf '%s\n%s\n' "$2" "$2" | docker exec -i -u pirate vht-logic $PHP -c $INI /home/pirate/admin/bin/admin-user.php "$1" "$USER_T" 2>&1 | grep -v "PHP Startup"
+}
+call() { http "$@" >"$COOKIE_JAR.body"; BODY="$(cat "$COOKIE_JAR.body")"; }
+jget() { echo "$2" | sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p"; }
+
+cleanup >/dev/null 2>&1
+COOKIE_JAR="$(cygpath -m "$(mktemp)" 2>/dev/null || mktemp)"
+SESSION_LOG="$COOKIE_JAR.sess"; : >"$SESSION_LOG"
+cli add "$PW" >/dev/null
+
+CSRF=""
+http GET /api/actions.php >/dev/null; assert_eq 401 "$HTTP_STATUS" "actions khi chưa đăng nhập" || FAIL=1
+call POST /api/login.php "{\"username\":\"$USER_T\",\"password\":\"$PW\"}"
+CSRF="$(jget csrf "$BODY")"
+if [ -z "$CSRF" ]; then echo "FAIL không lấy được csrf"; exit 1; fi
+
+call GET /api/actions.php; body="$BODY"
+assert_eq 200 "$HTTP_STATUS" "GET actions" || FAIL=1
+case "$body" in *'"key":"belly"'*) echo "PASS actions có belly";; *) echo "FAIL actions có belly ($body)"; FAIL=1;; esac
+
+SAVED="$CSRF"; CSRF=""
+http POST /api/action.php '{"uid":20400,"action":"belly","value":0}' >/dev/null
+assert_eq 403 "$HTTP_STATUS" "action thiếu CSRF" || FAIL=1
+CSRF="$SAVED"
+
+call POST /api/action.php '{"uid":20400,"action":"belly","value":"abc"}'; body="$BODY"
+assert_eq 422 "$HTTP_STATUS" "value không phải số nguyên" || FAIL=1
+case "$body" in *'"code":"unprocessable"'*) echo "PASS message 422";; *) echo "FAIL message 422 ($body)"; FAIL=1;; esac
+http POST /api/action.php '{"uid":20400,"action":"belly","value":1.5}' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "value số thực" || FAIL=1
+
+http POST /api/action.php '{"uid":999999999,"action":"belly","value":1}' >/dev/null
+assert_eq 404 "$HTTP_STATUS" "uid không tồn tại" || FAIL=1
+http POST /api/action.php '{"uid":20400,"action":"khong_co","value":1}' >/dev/null
+assert_eq 400 "$HTTP_STATUS" "action không có" || FAIL=1
+
+call POST /api/action.php '{"uid":20400,"action":"belly","value":0}'; body="$BODY"
+assert_eq 200 "$HTTP_STATUS" "value 0 hợp lệ" || FAIL=1
+case "$body" in *'"ok":true'*) echo "PASS value 0 ok";; *) echo "FAIL value 0 ($body)"; FAIL=1;; esac
+
+exit $FAIL
