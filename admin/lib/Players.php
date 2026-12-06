@@ -3,6 +3,7 @@ require_once dirname(__FILE__) . '/Config.php';
 require_once dirname(__FILE__) . '/Db.php';
 require_once dirname(__FILE__) . '/Rpcfw.php';
 require_once dirname(__FILE__) . '/Catalog.php';
+require_once dirname(__FILE__) . '/Readers.php';
 
 class Players
 {
@@ -165,6 +166,7 @@ class Players
                 'name' => Catalog::heroName((int)$h['htid']), 'level' => (int)$h['level']);
         }
         $d['heroes'] = $heroes;
+        $d['secondary'] = Readers::secondary($uid);
         return $d;
     }
 }

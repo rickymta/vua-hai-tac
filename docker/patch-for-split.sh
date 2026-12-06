@@ -115,6 +115,10 @@ grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
 mkdir -p admin/log
 chown -R 500:500 admin programs/nginx/conf/admin.conf
 
+# 7. Module vhtadmin (write route 3 of the admin dashboard): copied into rpcfw/module/vhtadmin/ and
+#    declared in def/Classes.def.php and FrameworkConfig::$ARR_PRIVATE_METHOD (keeps *.orig, idempotent).
+sh admin/tools/patch-rpcfw.sh
+
 chown 500:500 lcserver/conf/game20002.xml dataproxy/conf/config.xml phpproxy/conf/module.xml \
     www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \
     rpcfw/lib/api/hzw_*.php rpcfw/optool/conf/Server.cfg.php rpcfw/conf/WhiteList.cfg.php

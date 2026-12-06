@@ -11,4 +11,8 @@ for c in vht-logic vht-admin; do
   docker cp "$DIR" "$c:/home/pirate/admin" || exit 1
   docker exec "$c" mkdir -p /home/pirate/admin/log || exit 1
   docker exec "$c" chown -R 500:500 /home/pirate/admin || exit 1
+  if [ "$c" = vht-logic ]; then
+    # Module vhtadmin vào rpcfw của game (chạy nhiều lần được, giữ *.orig).
+    docker exec "$c" sh /home/pirate/admin/tools/patch-rpcfw.sh || exit 1
+  fi
 done

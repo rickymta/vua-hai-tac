@@ -9,6 +9,7 @@ require_once dirname(__FILE__) . '/MailSender.php';
 class Actions
 {
     const MAX_ABS = 100000000000;
+    const MAX_SECONDARY = 2000000000;
 
     // Bảng định nghĩa duy nhất của mọi thao tác (giao diện lấy về để vẽ form).
     public static function all()
@@ -27,11 +28,37 @@ class Actions
             array('key' => 'send_items', 'group' => 'mail', 'label' => 'Gửi thư kèm vật phẩm', 'route' => 2, 'kind' => 'mail',
                 'min' => 1, 'max' => 50, 'note' => 'Tối đa 50 vật phẩm mỗi lần gửi (5 vật phẩm mỗi thư)'),
         );
+        foreach (self::secondaries() as $key => $label) {
+            $res[] = array('key' => 'secondary_' . $key, 'group' => 'secondary', 'label' => $label, 'route' => 3,
+                'kind' => 'delta', 'secondary' => $key, 'min' => 0, 'max' => self::MAX_SECONDARY,
+                'note' => 'Nếu người chơi đang mở màn hình này trong game, giá trị mới hiện ra khi mở lại màn hình.');
+        }
         foreach (self::packs() as $key => $p) {
             $res[] = array('key' => $key, 'group' => 'mail', 'label' => $p['label'], 'route' => 2, 'kind' => 'pack',
                 'min' => 1, 'max' => 10, 'default' => $p['stacks'], 'note' => $p['note']);
         }
         return $res;
+    }
+
+    // Chỉ số phụ (đường 3, VhtAdmin::addSecondary): khoá => nhãn. Khoá trùng với Readers::secondary.
+    public static function secondaries()
+    {
+        return array(
+            'soul_blue' => 'Linh hồn xanh',
+            'soul_purple' => 'Linh hồn tím',
+            'soul_green' => 'Linh hồn lục',
+            'honour_point' => 'Điểm vinh dự',
+            'element_score' => 'Điểm nguyên tố',
+            'carved_stone' => 'Đá khắc',
+            'seasoul_num' => 'Hải hồn',
+            'jewelry_element' => 'Nguyên tố trang sức',
+            'jewelry_energy' => 'Năng lượng trang sức',
+            'demon_kernel' => 'Hạt quỷ',
+            'apple_experience' => 'Kinh nghiệm táo',
+            'haki' => 'Haki',
+            'astrolabe_stone' => 'Đá chiêm tinh',
+            'gem_exp' => 'Kinh nghiệm đá quý',
+        );
     }
 
     // Ba gói của trang quản trị cũ (DatabaseManager.php): mỗi nhóm là một lần gửi; qty = stackable x stacks.
@@ -137,6 +164,9 @@ class Actions
         if ($def['route'] === 2) {
             return self::execMail($def, $uid, $params);
         }
+        if ($def['route'] === 3 && $def['kind'] === 'delta') {
+            return self::execSecondary($def, $uid, $params);
+        }
         return self::fail(null, 'Thao tác chưa được hỗ trợ');
     }
 
@@ -205,6 +235,45 @@ class Actions
         }
         return array('ok' => true, 'before' => $before, 'after' => self::unreadMails($uid),
             'message' => 'Đã gửi ' . $mails . ' thư', 'clamped' => false);
+    }
+
+    private static function readSecondary($uid, $key)
+    {
+        $s = Readers::secondary($uid);
+        return $s[$key];
+    }
+
+    // Đường 3: VhtAdmin::addSecondary chạy trong luồng của người chơi; đọc lại để xác nhận.
+    private static function execSecondary(array $def, $uid, array $params)
+    {
+        $key = $def['secondary'];
+        $value = self::parseInt(isset($params['value']) ? $params['value'] : null);
+        if ($value === null) {
+            return self::fail(null, 'Số lượng phải là số nguyên');
+        }
+        $before = self::readSecondary($uid, $key);
+        if ($before === null) {
+            return self::fail(null, 'Người chơi chưa mở tính năng này');
+        }
+        $want = $before + $value;
+        $target = self::clampDelta($before, $value, $def['max']);
+        $delta = $target - $before;
+        $clamped = ($target !== $want);
+        $msg = $clamped ? 'Đã cắt về giới hạn ' . $target . '. ' : '';
+        if ($delta === 0) {
+            return array('ok' => true, 'before' => $before, 'after' => $before,
+                'message' => $msg . 'Không có gì thay đổi', 'clamped' => $clamped);
+        }
+        GameWrite::callAdmin($uid, 'addSecondary', array($key, $delta));
+        $ok = GameWrite::waitFor(function () use ($uid, $key, $target) {
+            return Actions::readSecondary($uid, $key) === $target;
+        });
+        if (!$ok) {
+            return array('ok' => false, 'before' => $before, 'after' => self::readSecondary($uid, $key),
+                'message' => 'Máy chủ game không phản hồi, chưa xác nhận được thay đổi', 'clamped' => $clamped);
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $target,
+            'message' => $msg . $def['label'] . ': ' . $before . ' → ' . $target, 'clamped' => $clamped);
     }
 
     private static function execResource(array $def, $uid, array $params)
