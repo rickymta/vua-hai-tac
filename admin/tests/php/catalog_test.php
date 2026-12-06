@@ -104,6 +104,25 @@ function test_grants()
     t_assert_eq(null, Catalog::grantName('ride', 9999), 'grantName lạ');
 }
 
+function test_types_7_and_19_are_normal()
+{
+    $items = unserialize(file_get_contents('/home/pirate/rpcfw/data/btstore/ITEMS'));
+    $cat = array();
+    foreach (Catalog::items() as $r) {
+        $cat[$r['id']] = $r['cat'];
+    }
+    foreach ($items as $id => $r) {
+        if (($r['type'] == 7 || $r['type'] == 19) && Catalog::itemName($id) !== null) {
+            t_assert_eq('normal', isset($cat[$id]) ? $cat[$id] : null, 'type 7/19 -> normal: ' . $id);
+        }
+    }
+    // Có thể không có vật phẩm nào thuộc 2 loại này: kiểm thẳng hàm phân loại.
+    $cmd = 'cd ' . escapeshellarg(dirname(__FILE__) . '/../../tools') . ' && python -c '
+        . escapeshellarg("import build_catalog as b; print([b.classify({'t': t, 'e': None, 'u': {}}, set()) for t in (7, 19)])");
+    t_assert_eq("['normal', 'normal']", trim((string)shell_exec($cmd)), 'classify type 7 và 19');
+}
+
 t_run(array('test_item_120015_exists', 'test_hero_10001_is_usopp', 'test_unknown_returns_null',
     'test_search_by_name', 'test_search_by_exact_id', 'test_search_limit', 'test_search_bad_kind',
-    'test_devil_fruit_not_in_catalog', 'test_categories_table', 'test_search_by_cat', 'test_grants'));
+    'test_devil_fruit_not_in_catalog', 'test_categories_table', 'test_search_by_cat', 'test_grants',
+    'test_types_7_and_19_are_normal'));

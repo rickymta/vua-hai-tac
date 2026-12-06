@@ -17,7 +17,7 @@ PHP_INI = os.environ.get('VHT_PHP_INI', '/home/pirate/programs/php/lib/php.ini')
 
 RESOURCE_KEYS = ('use_gold', 'use_belly', 'use_energy', 'use_execution', 'use_domineer',
                  'use_star_stone', 'use_sea_soul', 'use_element')
-TYPE_CAT = {1: 'equip', 17: 'jewelry', 6: 'fruit', 16: 'dress', 22: 'hero_dress', 18: 'mount',
+TYPE_CAT = {7: 'normal', 19: 'normal', 1: 'equip', 17: 'jewelry', 6: 'fruit', 16: 'dress', 22: 'hero_dress', 18: 'mount',
             2: 'gem', 10: 'boat', 20: 'element', 3: 'card', 13: 'fragment', 14: 'goodwill',
             15: 'fish', 4: 'gift', 5: 'randgift', 21: 'spirit', 12: 'normal', 8: 'mission'}
 
