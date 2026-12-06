@@ -105,6 +105,7 @@ function test_detail_known()
     t_assert_true(is_bool($d['online']), 'online là bool');
     t_assert_true(count($d['heroes']) >= 1, 'có tướng');
     t_assert_true(isset($d['heroes'][0]['htid']) && isset($d['heroes'][0]['level']), 'tướng có htid, level');
+    t_assert_true(array_key_exists('name', $d['heroes'][0]), 'tướng có tên');
 }
 
 function test_online_returns_bool()

@@ -5,3 +5,4 @@
 - 2026-12-06: Task 3 - database vht_admin (Db.php, Schema.php), CLI bin/admin-user.php (add/passwd/list), schema_test.
 - 2026-12-06: Task 4 - phiên đăng nhập (Session/Auth/Csrf/Audit, cookie VHTADMIN SameSite=Strict), api login/logout/me/password, khoá 5 lần/15 phút, auth_test + audit_test.
 - 2026-12-06: Task 5 - Players (search/online/detail) + api players.php, player.php; lọc dtime = 1893427200 (DTIME_NOT_DEL), players_test.
+- 2026-12-06: Task 6 - danh mục vật phẩm/tướng (tools/build_catalog.py sinh admin/data/*.json, Catalog.php, api catalog.php), tên tướng trong Players::detail; run.sh sinh danh mục sau sync.

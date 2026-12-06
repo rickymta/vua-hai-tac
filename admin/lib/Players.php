@@ -2,6 +2,7 @@
 require_once dirname(__FILE__) . '/Config.php';
 require_once dirname(__FILE__) . '/Db.php';
 require_once dirname(__FILE__) . '/Rpcfw.php';
+require_once dirname(__FILE__) . '/Catalog.php';
 
 class Players
 {
@@ -160,7 +161,8 @@ class Players
         $st->execute(array($uid));
         $heroes = array();
         foreach ($st->fetchAll() as $h) {
-            $heroes[] = array('hid' => (int)$h['hid'], 'htid' => (int)$h['htid'], 'level' => (int)$h['level']);
+            $heroes[] = array('hid' => (int)$h['hid'], 'htid' => (int)$h['htid'],
+                'name' => Catalog::heroName((int)$h['htid']), 'level' => (int)$h['level']);
         }
         $d['heroes'] = $heroes;
         return $d;
