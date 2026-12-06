@@ -1,3 +1,40 @@
 <!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"><title>VHT Admin</title></head>
-<body><p>VHT Admin - đang xây dựng.</p></body></html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VHT Quản trị</title>
+  <link rel="stylesheet" href="vendor/tabler/tabler.min.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="login" class="page page-center" hidden></div>
+  <div id="shell" class="page" hidden>
+    <aside class="navbar navbar-vertical navbar-expand-lg">
+      <div class="container-fluid">
+        <h1 class="navbar-brand navbar-brand-autodark"><a href="#/">VHT Quản trị</a></h1>
+        <div class="navbar-collapse" id="sidebar-menu">
+          <ul class="navbar-nav pt-lg-3" id="menu"></ul>
+        </div>
+      </div>
+    </aside>
+    <div class="page-wrapper">
+      <div class="page-header d-print-none">
+        <div class="container-xl">
+          <div class="row align-items-center">
+            <div class="col"><h2 class="page-title" id="page-title"></h2></div>
+            <div class="col-auto" id="page-actions"></div>
+          </div>
+        </div>
+      </div>
+      <div class="page-body">
+        <div class="container-xl" id="view"></div>
+      </div>
+    </div>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <script src="vendor/tabler/tabler.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+#toasts { position: fixed; top: 1rem; right: 1rem; z-index: 2000; width: 24rem; max-width: calc(100vw - 2rem); }
+#toasts .alert { box-shadow: 0 4px 16px rgba(0, 0, 0, .2); margin-bottom: .5rem; white-space: pre-wrap; }
+#modal-root .modal { display: block; }
+#modal-root .modal-body .confirm-line { white-space: pre-wrap; margin-bottom: .5rem; }
+.nav-item.is-disabled { opacity: .45; pointer-events: none; }
+.nav-item-heading { padding: .75rem 1rem .25rem; font-size: .75rem; text-transform: uppercase; color: var(--tblr-secondary, #6c7a91); }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.dot-online { color: #2fb344; }
+.dot-offline { color: #adb5bd; }
+.action-card .cur { font-weight: 600; font-variant-numeric: tabular-nums; }
+.action-card .result { margin-top: .5rem; white-space: pre-wrap; }
+.action-card .note { white-space: pre-wrap; }
+.search-results { max-height: 12rem; overflow-y: auto; }
+.search-results .list-group-item { cursor: pointer; }
+.clip { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-wrap { white-space: pre-wrap; word-break: break-word; }

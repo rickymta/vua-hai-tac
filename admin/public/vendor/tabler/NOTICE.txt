@@ -1,0 +1,6 @@
+@tabler/core 1.8.1 (https://tabler.io), giay phep MIT (truong "license" trong package.json cua goi).
+Tarball: https://registry.npmjs.org/@tabler/core/-/core-1.8.1.tgz
+sha256 tarball: 7716f1c190344c7679e6949c1103cff02d83bc4779ed7342045c349bec882007
+Luu y: tarball khong chua file LICENSE o goc goi (package/LICENSE), nen khong co ban sao nguyen van;
+van ban MIT day du nam o https://github.com/tabler/tabler/blob/master/LICENSE (duoc dan trong banner cua tabler.min.css).
+Chi chep dist/css/tabler.min.css va dist/js/tabler.min.js.

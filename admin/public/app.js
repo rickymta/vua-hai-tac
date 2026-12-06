@@ -1,0 +1,1083 @@
+/* VHT Quản trị - ứng dụng một trang, JavaScript thuần (không framework, không CDN).
+ * Mọi dữ liệu từ máy chủ/người dùng được đưa vào trang bằng textContent (qua hàm h), không chèn HTML thô. */
+(function () {
+  'use strict';
+
+  var HAKI_NOTE = 'Giá trị hiển thị là chỉ số thấp nhất trong 5 chỉ số haki; cộng/trừ áp dụng cho cả 5 chỉ số.';
+  var GROUPS = [
+    ['resource', 'Tài nguyên'],
+    ['secondary', 'Tài nguyên phụ'],
+    ['mail', 'Vật phẩm & thư'],
+    ['hero', 'Tướng'],
+    ['reset', 'Đặt lại'],
+    ['level', 'Nâng cấp']
+  ];
+  var MIN_PASSWORD = 8;
+
+  var S = {
+    csrf: null,
+    user: null,
+    actions: null,
+    returnHash: null,   // hash cần quay lại sau khi đăng nhập
+    viewReady: false,   // màn hình có ô nhập dở đã dựng xong (được giữ lại khi đăng nhập lại)
+    resume: false,      // true: sau đăng nhập giữ nguyên màn hình đang dựng dở
+    rendered: null,     // hash của màn hình đang nằm trong #view
+    token: 0,           // tăng mỗi lần dựng màn hình, để bỏ kết quả của lần dựng cũ
+    playerSearch: { q: '', page: 1, sort: 'uid' },
+    logFilter: null
+  };
+
+  /* ---------- tiện ích DOM ---------- */
+
+  // h('div', {class:'x', text:'...', on:{click:fn}, value:'..'}, [con...])
+  function h(tag, props, kids) {
+    var el = document.createElement(tag);
+    var k;
+    props = props || {};
+    for (k in props) {
+      if (!Object.prototype.hasOwnProperty.call(props, k)) { continue; }
+      var v = props[k];
+      if (v === null || v === undefined || v === false) { continue; }
+      if (k === 'class') { el.className = v; }
+      else if (k === 'text') { el.textContent = v; }
+      else if (k === 'on') {
+        for (var ev in v) { if (Object.prototype.hasOwnProperty.call(v, ev)) { el.addEventListener(ev, v[ev]); } }
+      }
+      else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'hidden' || k === 'selected') { el[k] = v; }
+      else { el.setAttribute(k, v === true ? '' : String(v)); }
+    }
+    add(el, kids);
+    return el;
+  }
+
+  function add(el, kids) {
+    if (kids === null || kids === undefined || kids === false) { return; }
+    if (Array.isArray(kids)) {
+      for (var i = 0; i < kids.length; i++) { add(el, kids[i]); }
+    } else if (typeof kids === 'string' || typeof kids === 'number') {
+      el.appendChild(document.createTextNode(String(kids)));
+    } else {
+      el.appendChild(kids);
+    }
+  }
+
+  function clear(el) {
+    while (el.firstChild) { el.removeChild(el.firstChild); }
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  function fmt(n) {
+    if (n === null || n === undefined || n === '') { return '—'; }
+    if (typeof n !== 'number') { n = Number(n); }
+    if (isNaN(n)) { return '—'; }
+    return n.toLocaleString('vi-VN');
+  }
+
+  function fmtTime(ts) {
+    ts = Number(ts);
+    if (!ts) { return '—'; }
+    return new Date(ts * 1000).toLocaleString('vi-VN');
+  }
+
+  // Giá trị before/after bất kỳ -> chuỗi hiển thị.
+  function fmtVal(v) {
+    if (v === null || v === undefined) { return '—'; }
+    if (typeof v === 'number') { return fmt(v); }
+    if (typeof v === 'string') { return v; }
+    try { return JSON.stringify(v); } catch (e) { return String(v); }
+  }
+
+  function debounce(fn, ms) {
+    var t = null;
+    return function () {
+      var args = arguments, self = this;
+      if (t) { clearTimeout(t); }
+      t = setTimeout(function () { t = null; fn.apply(self, args); }, ms);
+    };
+  }
+
+  function toast(msg, type) {
+    var el = h('div', { class: 'alert alert-' + (type || 'info') + ' alert-dismissible', role: 'alert' }, [
+      msg,
+      h('a', { class: 'btn-close', 'aria-label': 'Đóng', href: '#', on: { click: function (e) { e.preventDefault(); remove(); } } })
+    ]);
+    function remove() { if (el.parentNode) { el.parentNode.removeChild(el); } }
+    $('toasts').appendChild(el);
+    setTimeout(remove, type === 'danger' ? 12000 : 6000);
+  }
+
+  /* ---------- API ---------- */
+
+  function ApiError(status, message, data) {
+    this.status = status;
+    this.message = message;
+    this.data = data;
+  }
+
+  function api(method, path, body) {
+    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    if (S.csrf) { opts.headers['X-CSRF-Token'] = S.csrf; }
+    if (body !== undefined && body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (r) {
+      return r.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        if (r.ok) { return data; }
+        var msg = data && data.error && data.error.message ? data.error.message : 'Lỗi máy chủ (' + r.status + ')';
+        var err = new ApiError(r.status, msg, data);
+        if (r.status === 401 && path.indexOf('/api/login.php') !== 0) {
+          goLogin(true);
+        }
+        throw err;
+      });
+    }, function () {
+      throw new ApiError(0, 'Không kết nối được máy chủ', null);
+    });
+  }
+
+  function goLogin(resume) {
+    var cur = location.hash || '#/';
+    if (cur.indexOf('#/login') !== 0) { S.returnHash = cur; }
+    S.csrf = null;
+    S.resume = !!resume && S.viewReady;
+    S.token++;
+    if (location.hash !== '#/login') { location.hash = '#/login'; } else { route(); }
+  }
+
+  // Lỗi từ API khi người dùng bấm thao tác: 401 đã chuyển sang đăng nhập; còn lại báo lỗi.
+  function reportError(e, box) {
+    if (e && e.status === 401) {
+      toast('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại, dữ liệu đang nhập vẫn được giữ; sau đó bấm lại thao tác.', 'warning');
+      return;
+    }
+    var msg = e && e.message ? e.message : 'Có lỗi xảy ra';
+    if (box) {
+      clear(box);
+      box.hidden = false;
+      box.className = 'result alert alert-danger';
+      box.textContent = msg;
+    } else {
+      toast(msg, 'danger');
+    }
+  }
+
+  /* ---------- hộp xác nhận ---------- */
+
+  // lines: mảng chuỗi. Trả Promise<boolean>.
+  function confirmDialog(title, lines, okText, danger) {
+    return new Promise(function (resolve) {
+      var root = $('modal-root');
+      function close(v) {
+        document.removeEventListener('keydown', onKey);
+        clear(root);
+        resolve(v);
+      }
+      function onKey(e) { if (e.key === 'Escape') { close(false); } }
+      var okBtn = h('button', { type: 'button', class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), text: okText || 'Xác nhận', on: { click: function () { close(true); } } });
+      var body = h('div', { class: 'modal-body' }, lines.map(function (l) { return h('div', { class: 'confirm-line', text: l }); }));
+      clear(root);
+      root.appendChild(h('div', { class: 'modal modal-blur show', tabindex: '-1', role: 'dialog', 'aria-modal': 'true' }, [
+        h('div', { class: 'modal-dialog modal-dialog-centered', role: 'document' }, [
+          h('div', { class: 'modal-content' }, [
+            h('div', { class: 'modal-header' }, [
+              h('h5', { class: 'modal-title', text: title }),
+              h('button', { type: 'button', class: 'btn-close', 'aria-label': 'Đóng', on: { click: function () { close(false); } } })
+            ]),
+            body,
+            h('div', { class: 'modal-footer' }, [
+              h('button', { type: 'button', class: 'btn btn-link link-secondary', text: 'Hủy', on: { click: function () { close(false); } } }),
+              okBtn
+            ])
+          ])
+        ])
+      ]));
+      root.appendChild(h('div', { class: 'modal-backdrop fade show' }));
+      document.addEventListener('keydown', onKey);
+      okBtn.focus();
+    });
+  }
+
+  /* ---------- thành phần dùng chung ---------- */
+
+  function pager(page, total, perPage, go) {
+    var pages = Math.max(1, Math.ceil(total / perPage));
+    var ul = h('ul', { class: 'pagination m-0 ms-auto' });
+    function item(label, p, disabled, active) {
+      ul.appendChild(h('li', { class: 'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : '') }, [
+        h('a', { class: 'page-link', href: '#', text: label, on: { click: function (e) { e.preventDefault(); if (!disabled && !active) { go(p); } } } })
+      ]));
+    }
+    item('‹', page - 1, page <= 1, false);
+    var from = Math.max(1, page - 2), to = Math.min(pages, page + 2);
+    if (from > 1) { item('1', 1, false, page === 1); if (from > 2) { item('…', page, true, false); } }
+    for (var p = from; p <= to; p++) { item(String(p), p, false, p === page); }
+    if (to < pages) { if (to < pages - 1) { item('…', page, true, false); } item(String(pages), pages, false, page === pages); }
+    item('›', page + 1, page >= pages, false);
+    return h('div', { class: 'd-flex align-items-center' }, [
+      h('p', { class: 'm-0 text-secondary', text: 'Tổng ' + fmt(total) + ' · trang ' + fmt(page) + '/' + fmt(pages) }),
+      ul
+    ]);
+  }
+
+  function field(label, input, hint) {
+    return h('div', { class: 'mb-3' }, [
+      h('label', { class: 'form-label', text: label }),
+      input,
+      hint ? h('div', { class: 'form-hint', text: hint }) : null
+    ]);
+  }
+
+  function card(title, body, footer) {
+    return h('div', { class: 'card' }, [
+      title ? h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: title })]) : null,
+      h('div', { class: 'card-body' }, body),
+      footer ? h('div', { class: 'card-footer' }, footer) : null
+    ]);
+  }
+
+  // Ô tìm danh mục (items/heroes), chờ 250 ms sau phím cuối. onPick(row) khi chọn.
+  function catalogPicker(kind, placeholder, onPick) {
+    var seq = 0;
+    var list = h('div', { class: 'list-group search-results mt-1', hidden: true });
+    var input = h('input', { type: 'search', class: 'form-control', placeholder: placeholder, autocomplete: 'off' });
+    function show(rows) {
+      clear(list);
+      if (!rows.length) {
+        list.appendChild(h('div', { class: 'list-group-item text-secondary', text: 'Không có kết quả' }));
+      }
+      rows.forEach(function (r) {
+        var id = kind === 'items' ? r.id : r.htid;
+        list.appendChild(h('a', { class: 'list-group-item list-group-item-action', href: '#', on: {
+          click: function (e) {
+            e.preventDefault();
+            list.hidden = true;
+            onPick({ id: id, name: r.name });
+          }
+        } }, [r.name + ' ', h('span', { class: 'text-secondary', text: '(' + id + ')' })]));
+      });
+      list.hidden = false;
+    }
+    var run = debounce(function () {
+      var q = input.value.trim();
+      var mine = ++seq;
+      if (q === '') { list.hidden = true; return; }
+      api('GET', '/api/catalog.php?kind=' + kind + '&q=' + encodeURIComponent(q)).then(function (d) {
+        if (mine === seq) { show(d.rows || []); }
+      }, function (e) { if (mine === seq) { list.hidden = true; reportError(e); } });
+    }, 250);
+    input.addEventListener('input', run);
+    return { el: h('div', {}, [input, list]), input: input, hide: function () { list.hidden = true; } };
+  }
+
+  /* ---------- menu ---------- */
+
+  function renderMenu(active) {
+    var menu = $('menu');
+    clear(menu);
+    function item(href, label, key) {
+      menu.appendChild(h('li', { class: 'nav-item' + (active === key ? ' active' : '') }, [
+        h('a', { class: 'nav-link', href: href }, [h('span', { class: 'nav-link-title', text: label })])
+      ]));
+    }
+    item('#/', 'Tổng quan', 'home');
+    item('#/players', 'Người chơi', 'players');
+    item('#/log', 'Nhật ký', 'log');
+    menu.appendChild(h('li', { class: 'nav-item-heading', text: 'Vận hành (sắp có)' }));
+    menu.appendChild(h('li', { class: 'nav-item is-disabled' }, [
+      h('a', { class: 'nav-link disabled', href: '#/', tabindex: '-1', 'aria-disabled': 'true' }, [h('span', { class: 'nav-link-title', text: 'Máy chủ game' })])
+    ]));
+    item('#/account', 'Tài khoản', 'account');
+    menu.appendChild(h('li', { class: 'nav-item mt-3' }, [
+      h('div', { class: 'px-3 small text-secondary', text: S.user ? 'Đăng nhập: ' + S.user : '' }),
+      h('a', { class: 'nav-link', href: '#', on: { click: function (e) { e.preventDefault(); doLogout(); } } }, [h('span', { class: 'nav-link-title', text: 'Đăng xuất' })])
+    ]));
+  }
+
+  function doLogout() {
+    api('POST', '/api/logout.php', {}).then(function () {}, function () {}).then(function () {
+      S.csrf = null; S.user = null; S.returnHash = '#/'; S.resume = false; S.rendered = null;
+      clear($('view'));
+      goLogin(false);
+    });
+  }
+
+  function setTitle(t, actions) {
+    $('page-title').textContent = t;
+    var a = $('page-actions');
+    clear(a);
+    add(a, actions);
+  }
+
+  /* ---------- đăng nhập ---------- */
+
+  function renderLogin() {
+    $('shell').hidden = true;
+    var box = $('login');
+    box.hidden = false;
+    // giữ ô đã gõ nếu form đã dựng
+    if (box.firstChild) { return; }
+    var err = h('div', { class: 'alert alert-danger', hidden: true, role: 'alert' });
+    var user = h('input', { type: 'text', class: 'form-control', autocomplete: 'username', required: true });
+    var pass = h('input', { type: 'password', class: 'form-control', autocomplete: 'current-password', required: true });
+    var btn = h('button', { type: 'submit', class: 'btn btn-primary w-100', text: 'Đăng nhập' });
+    var form = h('form', { class: 'card card-md', autocomplete: 'on', novalidate: true, on: {
+      submit: function (e) {
+        e.preventDefault();
+        err.hidden = true;
+        btn.disabled = true;
+        api('POST', '/api/login.php', { username: user.value, password: pass.value }).then(function (d) {
+          S.user = d.user; S.csrf = d.csrf;
+          pass.value = '';
+          var back = S.returnHash && S.returnHash.indexOf('#/login') !== 0 ? S.returnHash : '#/';
+          S.returnHash = null;
+          if (location.hash === back) { route(); } else { location.hash = back; }
+        }, function (ex) {
+          err.textContent = ex.message;
+          err.hidden = false;
+        }).then(function () { btn.disabled = false; });
+      }
+    } }, [
+      h('div', { class: 'card-body' }, [
+        h('h2', { class: 'card-title text-center mb-4', text: 'VHT Quản trị' }),
+        err,
+        field('Tên đăng nhập', user),
+        field('Mật khẩu', pass),
+        h('div', { class: 'form-footer' }, [btn])
+      ])
+    ]);
+    box.appendChild(h('div', { class: 'container container-tight py-4' }, [form]));
+    user.focus();
+  }
+
+  /* ---------- tổng quan ---------- */
+
+  function viewHome(tok) {
+    setTitle('Tổng quan');
+    var view = $('view');
+    clear(view);
+    view.appendChild(h('div', { class: 'text-secondary', text: 'Đang tải…' }));
+    api('GET', '/api/overview.php').then(function (d) {
+      if (tok !== S.token) { return; }
+      clear(view);
+      var online = d.online === null || d.online === undefined
+        ? h('div', {}, [h('div', { class: 'h1 mb-0', text: 'Không rõ' }), h('div', { class: 'text-danger small', text: d.online_error || 'Không lấy được số người online' })])
+        : h('div', { class: 'h1 mb-0', text: fmt(d.online) });
+      view.appendChild(h('div', { class: 'row row-cards mb-3' }, [
+        h('div', { class: 'col-sm-6 col-lg-3' }, [h('div', { class: 'card card-sm' }, [h('div', { class: 'card-body' }, [h('div', { class: 'subheader', text: 'Đang online' }), online])])]),
+        h('div', { class: 'col-sm-6 col-lg-3' }, [h('div', { class: 'card card-sm' }, [h('div', { class: 'card-body' }, [h('div', { class: 'subheader', text: 'Tổng số nhân vật' }), h('div', { class: 'h1 mb-0', text: fmt(d.characters) })])])])
+      ]));
+      view.appendChild(h('div', { class: 'card' }, [
+        h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: '10 thao tác gần nhất' }), h('div', { class: 'card-actions' }, [h('a', { href: '#/log', text: 'Xem nhật ký' })])]),
+        logTable(d.recent || [])
+      ]));
+    }, function (e) { if (tok === S.token) { clear(view); reportError(e); view.appendChild(h('div', { class: 'alert alert-danger', text: e.message })); } });
+  }
+
+  /* ---------- người chơi ---------- */
+
+  function viewPlayers(tok) {
+    setTitle('Người chơi');
+    var st = S.playerSearch;
+    var view = $('view');
+    clear(view);
+    var q = h('input', { type: 'search', class: 'form-control', placeholder: 'Tìm theo tên nhân vật, uid, tên tài khoản', value: st.q });
+    var sort = h('select', { class: 'form-select' }, [
+      ['uid', 'Mã (uid) tăng dần'], ['-uid', 'Mã (uid) giảm dần'], ['uname', 'Tên nhân vật'],
+      ['-level', 'Cấp cao nhất'], ['-vip', 'VIP cao nhất'], ['-belly_num', 'Nhiều bạc nhất'],
+      ['-gold_num', 'Nhiều vàng nhất'], ['-last_login_time', 'Đăng nhập gần nhất']
+    ].map(function (o) { return h('option', { value: o[0], text: o[1], selected: st.sort === o[0] }); }));
+    var out = h('div', {});
+    var form = h('form', { class: 'row g-2 mb-3', on: { submit: function (e) { e.preventDefault(); st.q = q.value.trim(); st.page = 1; load(); } } }, [
+      h('div', { class: 'col-md' }, [q]),
+      h('div', { class: 'col-md-3' }, [sort]),
+      h('div', { class: 'col-auto' }, [h('button', { type: 'submit', class: 'btn btn-primary', text: 'Tìm' })])
+    ]);
+    sort.addEventListener('change', function () { st.sort = sort.value; st.page = 1; load(); });
+    q.addEventListener('input', debounce(function () { if (st.q !== q.value.trim()) { st.q = q.value.trim(); st.page = 1; load(); } }, 250));
+    view.appendChild(form);
+    view.appendChild(out);
+    var seq = 0;
+    function load() {
+      var mine = ++seq;
+      var url = '/api/players.php?q=' + encodeURIComponent(st.q) + '&page=' + st.page + '&per_page=20&sort=' + encodeURIComponent(st.sort);
+      api('GET', url).then(function (d) {
+        if (tok !== S.token || mine !== seq) { return; }
+        clear(out);
+        var rows = d.rows || [];
+        var tb = h('tbody');
+        rows.forEach(function (r) {
+          tb.appendChild(h('tr', {}, [
+            h('td', {}, [h('a', { href: '#/player/' + r.uid, text: String(r.uid) })]),
+            h('td', {}, [h('a', { href: '#/player/' + r.uid, text: r.uname })]),
+            h('td', { text: r.account || '—' }),
+            h('td', { class: 'num', text: fmt(r.level) }),
+            h('td', { class: 'num', text: fmt(r.vip) }),
+            h('td', { class: 'num', text: fmt(r.belly_num) }),
+            h('td', { class: 'num', text: fmt(r.gold_num) }),
+            h('td', { text: r.last_login_time ? fmtTime(r.last_login_time) : 'Chưa từng' }),
+            h('td', { class: 'text-center' }, [onlineDot(r.online)])
+          ]));
+        });
+        if (!rows.length) { tb.appendChild(h('tr', {}, [h('td', { colspan: '9', class: 'text-center text-secondary', text: 'Không có người chơi nào khớp' })])); }
+        out.appendChild(h('div', { class: 'card' }, [
+          h('div', { class: 'table-responsive' }, [h('table', { class: 'table table-vcenter card-table table-hover' }, [
+            h('thead', {}, [h('tr', {}, ['uid', 'Nhân vật', 'Tài khoản', 'Cấp', 'VIP', 'Bạc', 'Vàng', 'Đăng nhập cuối', 'Online'].map(function (t, i) {
+              return h('th', { text: t, class: i >= 3 && i <= 6 ? 'num' : '' });
+            }))]),
+            tb
+          ])]),
+          h('div', { class: 'card-footer' }, [pager(d.page, d.total, d.per_page, function (p) { st.page = p; load(); })])
+        ]));
+      }, function (e) { if (tok === S.token && mine === seq) { clear(out); reportError(e); out.appendChild(h('div', { class: 'alert alert-danger', text: e.message })); } });
+    }
+    load();
+  }
+
+  function onlineDot(on) {
+    return h('span', { class: on ? 'dot-online' : 'dot-offline', title: on ? 'Đang online' : 'Không online', text: on ? '●' : '○' });
+  }
+
+  /* ---------- chi tiết người chơi ---------- */
+
+  function groupList(actions) {
+    var known = {}, list = [], extra = [];
+    GROUPS.forEach(function (g) { known[g[0]] = true; list.push({ key: g[0], label: g[1] }); });
+    actions.forEach(function (a) {
+      if (!known[a.group]) { known[a.group] = true; extra.push({ key: a.group, label: a.group }); }
+    });
+    list = list.concat(extra);
+    list.push({ key: '__detail', label: 'Chi tiết tài khoản' });
+    return list;
+  }
+
+  // Giá trị hiện tại (nếu biết) của một thao tác.
+  function currentValue(ctx, def) {
+    var p = ctx.player;
+    if (def.key === 'belly') { return p.belly_num; }
+    if (def.key === 'gold') { return p.gold_num; }
+    if (def.key === 'vip') { return p.vip; }
+    if (def.secondary && p.secondary && p.secondary[def.secondary] !== undefined) { return p.secondary[def.secondary]; }
+    if (def.key === 'level_main_hero') { return p.level; }
+    return ctx.known[def.key] !== undefined ? ctx.known[def.key] : null;
+  }
+
+  // Giống Actions::clampDelta ở máy chủ.
+  function clampDelta(before, delta, max) {
+    if (delta > 0) { return Math.min(before + delta, Math.max(before, max)); }
+    if (delta < 0) { return Math.max(before + delta, 0); }
+    return before;
+  }
+
+  function parseIntStrict(s) {
+    s = String(s).trim();
+    if (!/^-?[0-9]{1,12}$/.test(s)) { return null; }
+    return parseInt(s, 10);
+  }
+
+  function rangeText(def) {
+    if (def.min === null || def.min === undefined || def.max === null || def.max === undefined) { return ''; }
+    return 'Giới hạn: ' + fmt(def.min) + ' đến ' + fmt(def.max);
+  }
+
+  function viewPlayer(tok, uid) {
+    var view = $('view');
+    clear(view);
+    setTitle('Người chơi ' + uid);
+    view.appendChild(h('div', { class: 'text-secondary', text: 'Đang tải…' }));
+    var ap = S.actions ? Promise.resolve(S.actions) : api('GET', '/api/actions.php').then(function (d) { S.actions = d.actions || []; return S.actions; });
+    Promise.all([api('GET', '/api/player.php?uid=' + encodeURIComponent(uid)), ap]).then(function (r) {
+      if (tok !== S.token) { return; }
+      buildPlayer(view, uid, r[0].player, r[1]);
+    }, function (e) {
+      if (tok !== S.token) { return; }
+      clear(view);
+      view.appendChild(h('div', { class: 'alert alert-danger', text: e.message }));
+      view.appendChild(h('a', { href: '#/players', text: '← Về danh sách người chơi' }));
+    });
+  }
+
+  function buildPlayer(view, uid, player, actions) {
+    var ctx = { uid: uid, player: player, known: {}, updaters: [] };
+    var header = h('div', {});
+    function renderHeader() {
+      clear(header);
+      var p = ctx.player;
+      setTitle(p.uname + ' (uid ' + p.uid + ')', [
+        h('span', { class: 'me-2' }, [onlineDot(p.online), ' ', p.online ? 'đang online' : 'không online']),
+        h('a', { class: 'btn btn-outline-secondary btn-sm', href: '#/log?uid=' + p.uid, text: 'Nhật ký người này' })
+      ]);
+      header.appendChild(h('div', { class: 'text-secondary mb-3', text:
+        'Tài khoản: ' + (p.account || '—') + ' · Cấp ' + fmt(p.level) + ' · VIP ' + fmt(p.vip) +
+        ' · Bạc ' + fmt(p.belly_num) + ' · Vàng ' + fmt(p.gold_num) }));
+    }
+    ctx.refresh = function () {
+      return api('GET', '/api/player.php?uid=' + encodeURIComponent(uid)).then(function (d) {
+        ctx.player = d.player;
+        renderHeader();
+        ctx.updaters.forEach(function (f) { f(); });
+      }, function (e) { reportError(e); });
+    };
+    renderHeader();
+
+    var groups = groupList(actions);
+    var tabs = h('ul', { class: 'nav nav-tabs mb-3', role: 'tablist' });
+    var panels = h('div', {});
+    var tabEls = {}, panelEls = {};
+    function select(key) {
+      Object.keys(panelEls).forEach(function (k) {
+        panelEls[k].hidden = k !== key;
+        tabEls[k].className = 'nav-link' + (k === key ? ' active' : '');
+      });
+    }
+    groups.forEach(function (g) {
+      var defs = actions.filter(function (a) { return a.group === g.key; });
+      if (g.key !== '__detail' && !defs.length) { return; }
+      var a = h('a', { class: 'nav-link', href: '#', role: 'tab', text: g.label, on: { click: function (e) { e.preventDefault(); select(g.key); } } });
+      tabEls[g.key] = a;
+      tabs.appendChild(h('li', { class: 'nav-item', role: 'presentation' }, [a]));
+      var panel = h('div', { class: 'row row-cards', hidden: true });
+      if (g.key === '__detail') { panel.appendChild(detailPanel(ctx, actions)); }
+      else { defs.forEach(function (d) { panel.appendChild(h('div', { class: d.kind === 'mail' ? 'col-lg-12' : 'col-lg-6' }, [actionCard(ctx, d)])); }); }
+      panelEls[g.key] = panel;
+      panels.appendChild(panel);
+    });
+    clear(view);
+    view.appendChild(h('a', { href: '#/players', class: 'd-block mb-2', text: '← Danh sách người chơi' }));
+    view.appendChild(header);
+    view.appendChild(tabs);
+    view.appendChild(panels);
+    var first = null;
+    for (var i = 0; i < groups.length; i++) { if (tabEls[groups[i].key]) { first = groups[i].key; break; } }
+    if (first) { select(first); }
+    S.viewReady = true;
+  }
+
+  function detailPanel(ctx, actions) {
+    var wrap = h('div', { class: 'col-12' });
+    function render() {
+      clear(wrap);
+      var p = ctx.player;
+      function kv(rows) {
+        return h('table', { class: 'table table-sm card-table' }, [h('tbody', {}, rows.map(function (r) {
+          return h('tr', {}, [h('td', { class: 'text-secondary', text: r[0] }), h('td', { class: r[2] ? 'num' : '', text: r[1] })]);
+        }))]);
+      }
+      wrap.appendChild(h('div', { class: 'row row-cards' }, [
+        h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Thông tin' })]), kv([
+          ['uid', String(p.uid)], ['Nhân vật', p.uname], ['Tài khoản', p.account || '—'], ['Cấp tướng chính', fmt(p.level), 1],
+          ['VIP', fmt(p.vip), 1], ['Bạc', fmt(p.belly_num), 1], ['Vàng', fmt(p.gold_num), 1],
+          ['Đăng nhập cuối', p.last_login_time ? fmtTime(p.last_login_time) : 'Chưa từng'], ['Online', p.online ? 'Có' : 'Không']
+        ])])]),
+        h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Chỉ số phụ' })]),
+          kv(actions.filter(function (a) { return a.secondary; }).map(function (a) {
+            var v = p.secondary ? p.secondary[a.secondary] : null;
+            return [a.label + (a.secondary === 'haki' ? ' (thấp nhất trong 5 chỉ số)' : ''), v === null || v === undefined ? 'Chưa mở' : fmt(v), 1];
+          })),
+          h('div', { class: 'card-footer text-secondary small', text: HAKI_NOTE })
+        ])]),
+        h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Tướng (' + (p.heroes || []).length + ')' })]),
+          h('div', { class: 'table-responsive', style: 'max-height: 28rem; overflow-y: auto' }, [h('table', { class: 'table table-sm card-table' }, [
+            h('thead', {}, [h('tr', {}, [h('th', { text: 'Tướng' }), h('th', { class: 'num', text: 'Mã' }), h('th', { class: 'num', text: 'Cấp' })])]),
+            h('tbody', {}, (p.heroes || []).map(function (x) {
+              return h('tr', {}, [h('td', { text: x.name || ('#' + x.htid) }), h('td', { class: 'num', text: String(x.htid) }), h('td', { class: 'num', text: fmt(x.level) })]);
+            }))
+          ])])
+        ])])
+      ]));
+    }
+    render();
+    ctx.updaters.push(render);
+    return wrap;
+  }
+
+  // Khung chung của một thao tác. Trả {card, box, body, footer}.
+  function cardShell(def, extraNote) {
+    var box = h('div', { class: 'result', hidden: true });
+    var notes = [];
+    if (def.note) { notes.push(h('div', { class: 'note text-secondary small mt-1', text: def.note })); }
+    if (extraNote) { notes.push(h('div', { class: 'alert alert-warning mt-2 mb-0 py-2', text: extraNote })); }
+    var body = h('div', { class: 'card-body' });
+    var el = h('div', { class: 'card action-card', 'data-action': def.key }, [
+      h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: def.label })]),
+      body
+    ]);
+    return { el: el, body: body, box: box, notes: notes };
+  }
+
+  function showResult(box, res) {
+    clear(box);
+    box.hidden = false;
+    var ok = res && res.ok;
+    box.className = 'result alert alert-' + (ok ? 'success' : 'danger');
+    var lines = [res && res.message ? res.message : (ok ? 'Xong' : 'Thất bại')];
+    if (res && (res.before !== null || res.after !== null) && !(typeof res.before === 'number' || typeof res.after === 'number') ) {
+      // giá trị dạng đối tượng: hiện gọn
+      lines.push('Trước: ' + fmtVal(res.before) + '\nSau: ' + fmtVal(res.after));
+    } else if (res && (typeof res.before === 'number' || typeof res.after === 'number')) {
+      lines.push('Trước: ' + fmtVal(res.before) + ' → Sau: ' + fmtVal(res.after));
+    }
+    if (res && res.clamped) { lines.push('Giá trị đã bị cắt về giới hạn cho phép.'); }
+    lines.forEach(function (l, i) { box.appendChild(h('div', { class: i === 0 ? 'fw-bold' : '', text: l })); });
+  }
+
+  // Chạy một thao tác sau khi người dùng xác nhận.
+  function runAction(ctx, def, params, box, buttons, afterOk) {
+    buttons.forEach(function (b) { b.disabled = true; });
+    var body = { uid: ctx.uid, action: def.key };
+    Object.keys(params).forEach(function (k) { body[k] = params[k]; });
+    return api('POST', '/api/action.php', body).then(function (res) {
+      showResult(box, res);
+      if (res.ok) {
+        if (typeof res.after === 'number') { ctx.known[def.key] = res.after; }
+        toast(def.label + ': ' + (res.message || 'xong') + (res.clamped ? ' (đã bị cắt về giới hạn)' : ''), 'success');
+        if (afterOk) { afterOk(res); }
+      } else {
+        toast(def.label + ': ' + (res.message || 'thất bại'), 'danger');
+      }
+      return ctx.refresh();
+    }, function (e) { reportError(e, box); })
+      .then(function () { buttons.forEach(function (b) { b.disabled = false; }); });
+  }
+
+  function actionCard(ctx, def) {
+    switch (def.kind) {
+      case 'delta': return deltaCard(ctx, def);
+      case 'set': return setCard(ctx, def);
+      case 'level': return levelCard(ctx, def);
+      case 'reset': return resetCard(ctx, def);
+      case 'hero': return heroCard(ctx, def);
+      case 'mail': return mailCard(ctx, def);
+      case 'pack': return packCard(ctx, def);
+      default: return unknownCard(def);
+    }
+  }
+
+  function unknownCard(def) {
+    var s = cardShell(def);
+    s.body.appendChild(h('div', { class: 'text-secondary', text: 'Loại thao tác "' + def.kind + '" chưa được giao diện hỗ trợ.' }));
+    add(s.body, s.notes);
+    return s.el;
+  }
+
+  function curLine(ctx, def, hasValue) {
+    var span = h('span', { class: 'cur' });
+    function upd() { span.textContent = hasValue(ctx, def) === null ? '—' : fmt(hasValue(ctx, def)); }
+    upd();
+    ctx.updaters.push(upd);
+    return h('div', { class: 'mb-2' }, ['Hiện tại: ', span]);
+  }
+
+  function deltaCard(ctx, def) {
+    var haki = def.secondary === 'haki';
+    var s = cardShell(def, haki ? HAKI_NOTE : null);
+    var input = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Số lượng', autocomplete: 'off', 'aria-label': def.label });
+    var plus = h('button', { type: 'button', class: 'btn btn-success', text: '+ Cộng' });
+    var minus = h('button', { type: 'button', class: 'btn btn-warning', text: '− Trừ' });
+    function go(sign) {
+      var n = parseIntStrict(input.value);
+      if (n === null || n < 0) { toast('Hãy nhập số nguyên không âm vào ô "' + def.label + '".', 'warning'); return; }
+      var delta = sign * n;
+      var before = currentValue(ctx, def);
+      var lines = [];
+      if (before !== null && before !== undefined) {
+        var after = clampDelta(before, delta, def.max);
+        lines.push(def.label + ': ' + fmt(before) + ' → ' + fmt(after));
+        if (after !== before + delta) { lines.push('Giá trị bị cắt về giới hạn ' + fmt(def.max) + ' (hoặc 0).'); }
+      } else {
+        lines.push(def.label + ': ' + (delta >= 0 ? 'cộng ' : 'trừ ') + fmt(Math.abs(delta)) + ' (giá trị hiện tại chưa biết, máy chủ sẽ cắt về giới hạn ' + fmt(def.min) + ' đến ' + fmt(def.max) + ').');
+      }
+      if (haki) { lines.push(HAKI_NOTE); }
+      lines.push('Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')');
+      confirmDialog('Xác nhận ' + def.label, lines).then(function (ok) {
+        if (ok) { runAction(ctx, def, { value: delta }, s.box, [plus, minus]); }
+      });
+    }
+    plus.addEventListener('click', function () { go(1); });
+    minus.addEventListener('click', function () { go(-1); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(1); } });
+    s.body.appendChild(curLine(ctx, def, currentValue));
+    s.body.appendChild(h('div', { class: 'input-group' }, [input, plus, minus]));
+    s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) }));
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function setCard(ctx, def) {
+    var s = cardShell(def);
+    var input = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Đặt thành', autocomplete: 'off', 'aria-label': def.label });
+    var save = h('button', { type: 'button', class: 'btn btn-primary', text: 'Lưu' });
+    function go() {
+      var n = parseIntStrict(input.value);
+      if (n === null || n < def.min || n > def.max) { toast(def.label + ' phải là số nguyên từ ' + fmt(def.min) + ' đến ' + fmt(def.max) + '.', 'warning'); return; }
+      var before = currentValue(ctx, def);
+      confirmDialog('Xác nhận ' + def.label, [
+        def.label + ': ' + fmt(before) + ' → ' + fmt(n),
+        'Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')'
+      ]).then(function (ok) { if (ok) { runAction(ctx, def, { value: n }, s.box, [save]); } });
+    }
+    save.addEventListener('click', go);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    s.body.appendChild(curLine(ctx, def, currentValue));
+    s.body.appendChild(h('div', { class: 'input-group' }, [input, save]));
+    s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) }));
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function levelCard(ctx, def) {
+    var partner = def.level === 'partner_hero';
+    var s = cardShell(def);
+    // Ghi chú của thao tác nâng đồng đội (chỉ nâng, không hạ) hiện nổi bật.
+    var level = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Cấp', autocomplete: 'off', 'aria-label': def.label + ' - cấp' });
+    var hasRebirth = def.rebirth_max !== undefined && def.rebirth_max !== null;
+    var rebirth = hasRebirth ? h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Chuyển sinh (bỏ trống = tự tính)', autocomplete: 'off', 'aria-label': def.label + ' - chuyển sinh' }) : null;
+    var save = h('button', { type: 'button', class: 'btn btn-primary', text: 'Đặt cấp' });
+    function go() {
+      var lv = parseIntStrict(level.value);
+      if (lv === null || lv < def.min || lv > def.max) { toast('Cấp phải là số nguyên từ ' + fmt(def.min) + ' đến ' + fmt(def.max) + '.', 'warning'); return; }
+      var params = { level: lv };
+      var rb = null;
+      if (hasRebirth && rebirth.value.trim() !== '') {
+        rb = parseIntStrict(rebirth.value);
+        if (rb === null || rb < def.rebirth_min || rb > def.rebirth_max) { toast('Chuyển sinh phải là số nguyên từ ' + fmt(def.rebirth_min) + ' đến ' + fmt(def.rebirth_max) + '.', 'warning'); return; }
+        params.rebirth = rb;
+      }
+      var before = currentValue(ctx, def);
+      var lines = [];
+      if (def.key === 'level_main_hero' && before !== null) { lines.push(def.label + ': ' + fmt(before) + ' → ' + fmt(lv)); }
+      else if (partner) { lines.push(def.label + ': nâng mọi đồng đội lên ít nhất cấp ' + fmt(lv) + (rb !== null ? ', chuyển sinh ít nhất ' + fmt(rb) : ' (chuyển sinh tự tính nếu bỏ trống)') + '. Không bao giờ hạ cấp.'); }
+      else { lines.push(def.label + ': đặt cấp ' + fmt(lv) + '.'); }
+      if (def.note) { lines.push(def.note); }
+      lines.push('Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')');
+      confirmDialog('Xác nhận ' + def.label, lines).then(function (ok) { if (ok) { runAction(ctx, def, params, s.box, [save]); } });
+    }
+    save.addEventListener('click', go);
+    level.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    var cv = currentValue(ctx, def);
+    if (def.key === 'level_main_hero') { s.body.appendChild(curLine(ctx, def, currentValue)); }
+    else if (cv !== null) { s.body.appendChild(curLine(ctx, def, currentValue)); }
+    if (partner) { s.body.appendChild(h('div', { class: 'alert alert-warning py-2', text: def.note })); }
+    s.body.appendChild(h('div', { class: 'input-group' }, hasRebirth ? [level, rebirth, save] : [level, save]));
+    s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) + (hasRebirth ? ' · chuyển sinh ' + fmt(def.rebirth_min) + ' đến ' + fmt(def.rebirth_max) : '') }));
+    if (!partner) { add(s.body, s.notes); }
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function resetCard(ctx, def) {
+    var s = cardShell(def);
+    var btn = h('button', { type: 'button', class: 'btn btn-danger', text: 'Đặt lại' });
+    btn.addEventListener('click', function () {
+      confirmDialog('Xác nhận ' + def.label, [
+        def.label + ': ' + (def.note || ''),
+        'Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')'
+      ], 'Đặt lại', true).then(function (ok) { if (ok) { runAction(ctx, def, {}, s.box, [btn]); } });
+    });
+    add(s.body, s.notes);
+    s.body.appendChild(h('div', { class: 'mt-2' }, [btn]));
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function heroCard(ctx, def) {
+    var s = cardShell(def);
+    var picked = null;
+    var label = h('div', { class: 'mb-2 text-secondary', text: 'Chưa chọn tướng.' });
+    var btn = h('button', { type: 'button', class: 'btn btn-primary', text: 'Thêm tướng', disabled: true });
+    var picker = catalogPicker('heroes', 'Gõ tên hoặc mã tướng…', function (r) {
+      picked = r;
+      var owned = (ctx.player.heroes || []).some(function (x) { return x.htid === r.id; });
+      label.textContent = 'Đã chọn: ' + r.name + ' (' + r.id + ')' + (owned ? ' - người chơi ĐÃ có tướng này' : '');
+      picker.input.value = '';
+      btn.disabled = false;
+    });
+    btn.addEventListener('click', function () {
+      if (!picked) { return; }
+      var p = picked;
+      confirmDialog('Xác nhận ' + def.label, [
+        'Thêm tướng ' + p.name + ' (' + p.id + ') vào tài khoản ' + ctx.player.uname + ' (uid ' + ctx.uid + ').',
+        'Không gỡ lại được. Nếu người chơi đã có tướng này, máy chủ sẽ từ chối.'
+      ]).then(function (ok) {
+        if (ok) { runAction(ctx, def, { htid: p.id }, s.box, [btn], function () { picked = null; label.textContent = 'Chưa chọn tướng.'; btn.disabled = true; }); }
+      });
+    });
+    s.body.appendChild(picker.el);
+    s.body.appendChild(h('div', { class: 'mt-2' }, [label, btn]));
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function mailCard(ctx, def) {
+    var s = cardShell(def);
+    var items = []; // {id, name, qty}
+    var chosen = null;
+    var chosenLabel = h('span', { class: 'text-secondary', text: 'Chưa chọn vật phẩm' });
+    var qty = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Số lượng', value: '1', 'aria-label': 'Số lượng' });
+    var addBtn = h('button', { type: 'button', class: 'btn btn-outline-primary', text: 'Thêm' });
+    var listEl = h('ul', { class: 'list-group list-group-flush mb-3' });
+    var subject = h('input', { type: 'text', class: 'form-control', maxlength: '32', placeholder: 'Quà từ quản trị viên' });
+    var content = h('textarea', { class: 'form-control', rows: '3', maxlength: '512', placeholder: 'Nội dung thư (tùy chọn)' });
+    var send = h('button', { type: 'button', class: 'btn btn-primary', text: 'Gửi thư' });
+    var picker = catalogPicker('items', 'Gõ tên hoặc mã vật phẩm…', function (r) {
+      chosen = r;
+      chosenLabel.textContent = 'Đã chọn: ' + r.name + ' (' + r.id + ')';
+      picker.input.value = '';
+    });
+    function renderList() {
+      clear(listEl);
+      if (!items.length) { listEl.appendChild(h('li', { class: 'list-group-item text-secondary', text: 'Chưa có vật phẩm nào trong thư.' })); }
+      items.forEach(function (it, i) {
+        listEl.appendChild(h('li', { class: 'list-group-item d-flex align-items-center' }, [
+          h('span', { class: 'flex-fill', text: it.name + ' (' + it.id + ') × ' + fmt(it.qty) }),
+          h('button', { type: 'button', class: 'btn btn-sm btn-ghost-danger', text: 'Bỏ', on: { click: function () { items.splice(i, 1); renderList(); } } })
+        ]));
+      });
+      send.disabled = items.length === 0;
+    }
+    addBtn.addEventListener('click', function () {
+      if (!chosen) { toast('Hãy tìm và chọn một vật phẩm trước.', 'warning'); return; }
+      var n = parseIntStrict(qty.value);
+      if (n === null || n < 1) { toast('Số lượng phải là số nguyên từ 1.', 'warning'); return; }
+      var found = null;
+      items.forEach(function (it) { if (it.id === chosen.id) { found = it; } });
+      if (found) { found.qty += n; } else { items.push({ id: chosen.id, name: chosen.name, qty: n }); }
+      chosen = null;
+      chosenLabel.textContent = 'Chưa chọn vật phẩm';
+      renderList();
+    });
+    send.addEventListener('click', function () {
+      if (!items.length) { return; }
+      var lines = ['Gửi thư cho ' + ctx.player.uname + ' (uid ' + ctx.uid + ') với tiêu đề "' + (subject.value.trim() || 'Quà từ quản trị viên') + '":'];
+      items.forEach(function (it) { lines.push('• ' + it.name + ' (' + it.id + ') × ' + fmt(it.qty)); });
+      lines.push('Mỗi thư tối đa 5 vật phẩm; một lần gửi tối đa 50 vật phẩm (mỗi chồng tính một).');
+      confirmDialog('Xác nhận ' + def.label, lines).then(function (ok) {
+        if (!ok) { return; }
+        runAction(ctx, def, {
+          items: items.map(function (it) { return { id: it.id, qty: it.qty }; }),
+          subject: subject.value.trim(), content: content.value
+        }, s.box, [send], function () { items = []; renderList(); });
+      });
+    });
+    renderList();
+    s.body.appendChild(h('div', { class: 'row g-2 mb-2' }, [
+      h('div', { class: 'col-md-6' }, [picker.el]),
+      h('div', { class: 'col-md-3' }, [qty]),
+      h('div', { class: 'col-md-3' }, [addBtn])
+    ]));
+    s.body.appendChild(h('div', { class: 'mb-3' }, [chosenLabel]));
+    s.body.appendChild(listEl);
+    s.body.appendChild(field('Tiêu đề (tối đa 32 ký tự)', subject));
+    s.body.appendChild(field('Nội dung (tối đa 512 ký tự)', content));
+    s.body.appendChild(send);
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  function packCard(ctx, def) {
+    var s = cardShell(def);
+    var stacks = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', value: String(def.default || 1), 'aria-label': 'Số chồng' });
+    var btn = h('button', { type: 'button', class: 'btn btn-primary', text: 'Gửi gói' });
+    btn.addEventListener('click', function () {
+      var n = parseIntStrict(stacks.value);
+      if (n === null || n < def.min || n > def.max) { toast('Số chồng phải là số nguyên từ ' + fmt(def.min) + ' đến ' + fmt(def.max) + '.', 'warning'); return; }
+      confirmDialog('Xác nhận ' + def.label, [
+        def.label + ' × ' + fmt(n) + ' chồng: ' + (def.note || ''),
+        'Gửi bằng thư cho ' + ctx.player.uname + ' (uid ' + ctx.uid + ').'
+      ]).then(function (ok) { if (ok) { runAction(ctx, def, { stacks: n }, s.box, [btn]); } });
+    });
+    s.body.appendChild(h('div', { class: 'input-group' }, [h('span', { class: 'input-group-text', text: 'Số chồng' }), stacks, btn]));
+    s.body.appendChild(h('div', { class: 'form-hint mt-1', text: 'Từ ' + fmt(def.min) + ' đến ' + fmt(def.max) }));
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  /* ---------- nhật ký ---------- */
+
+  function logTable(rows) {
+    var tb = h('tbody');
+    rows.forEach(function (r) {
+      var params = r.params === null || r.params === undefined ? '' : String(r.params);
+      var change = (r.before_value !== null && r.before_value !== undefined) || (r.after_value !== null && r.after_value !== undefined)
+        ? fmtLogVal(r.before_value) + ' → ' + fmtLogVal(r.after_value) : '';
+      tb.appendChild(h('tr', {}, [
+        h('td', { class: 'text-nowrap', text: fmtTime(r.created_at) }),
+        h('td', { text: r.admin_username }),
+        h('td', {}, r.target_uid ? [h('a', { href: '#/player/' + r.target_uid, text: String(r.target_uid) }), r.target_name ? ' ' + r.target_name : ''] : '—'),
+        h('td', { text: r.action }),
+        h('td', { class: 'clip', title: params, text: params }),
+        h('td', { class: 'clip', title: change, text: change }),
+        h('td', {}, [h('span', { class: 'badge ' + (r.result === 'ok' ? 'bg-green-lt' : 'bg-red-lt'), text: r.result === 'ok' ? 'Thành công' : 'Lỗi' })]),
+        h('td', { class: 'cell-wrap', text: r.message || '' })
+      ]));
+    });
+    if (!rows.length) { tb.appendChild(h('tr', {}, [h('td', { colspan: '8', class: 'text-center text-secondary', text: 'Chưa có dòng nhật ký nào' })])); }
+    return h('div', { class: 'table-responsive' }, [h('table', { class: 'table table-vcenter card-table table-sm' }, [
+      h('thead', {}, [h('tr', {}, ['Thời gian', 'Quản trị viên', 'Người chơi', 'Thao tác', 'Tham số', 'Trước → sau', 'Kết quả', 'Thông báo'].map(function (t) { return h('th', { text: t }); }))]),
+      tb
+    ])]);
+  }
+
+  function fmtLogVal(v) {
+    if (v === null || v === undefined) { return '—'; }
+    var s = String(v);
+    if (/^-?[0-9]+$/.test(s)) { return fmt(parseInt(s, 10)); }
+    return s;
+  }
+
+  function viewLog(tok, query) {
+    setTitle('Nhật ký');
+    var view = $('view');
+    clear(view);
+    var f = S.logFilter;
+    if (!f || query.uid !== undefined) {
+      f = S.logFilter = { uid: query.uid || '', action: '', admin: '', from: '', to: '', page: 1 };
+    }
+    var ap = S.actions ? Promise.resolve(S.actions) : api('GET', '/api/actions.php').then(function (d) { S.actions = d.actions || []; return S.actions; });
+    var uid = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'uid', value: f.uid });
+    var action = h('select', { class: 'form-select' }, [h('option', { value: '', text: 'Mọi thao tác' })]);
+    var admin = h('input', { type: 'text', class: 'form-control', placeholder: 'Quản trị viên', value: f.admin });
+    var from = h('input', { type: 'date', class: 'form-control', value: f.from, 'aria-label': 'Từ ngày' });
+    var to = h('input', { type: 'date', class: 'form-control', value: f.to, 'aria-label': 'Đến ngày' });
+    var out = h('div', {});
+    function fillActions(list) {
+      var seen = {};
+      list.concat([{ key: 'password', label: 'Đổi mật khẩu' }]).forEach(function (a) {
+        if (seen[a.key]) { return; }
+        seen[a.key] = true;
+        action.appendChild(h('option', { value: a.key, text: a.label + ' (' + a.key + ')', selected: f.action === a.key }));
+      });
+    }
+    ap.then(fillActions, function () { fillActions([]); });
+    var form = h('form', { class: 'row g-2 mb-3', on: { submit: function (e) {
+      e.preventDefault();
+      f.uid = uid.value.trim(); f.action = action.value; f.admin = admin.value.trim(); f.from = from.value; f.to = to.value; f.page = 1;
+      load();
+    } } }, [
+      h('div', { class: 'col-6 col-md-2' }, [uid]),
+      h('div', { class: 'col-6 col-md-3' }, [action]),
+      h('div', { class: 'col-6 col-md-2' }, [admin]),
+      h('div', { class: 'col-6 col-md-2' }, [from]),
+      h('div', { class: 'col-6 col-md-2' }, [to]),
+      h('div', { class: 'col-auto' }, [h('button', { type: 'submit', class: 'btn btn-primary', text: 'Lọc' })])
+    ]);
+    view.appendChild(form);
+    view.appendChild(out);
+    var seq = 0;
+    function load() {
+      var mine = ++seq;
+      var qs = ['page=' + f.page, 'per_page=50'];
+      ['uid', 'action', 'admin', 'from', 'to'].forEach(function (k) { if (f[k] !== '') { qs.push(k + '=' + encodeURIComponent(f[k])); } });
+      api('GET', '/api/log.php?' + qs.join('&')).then(function (d) {
+        if (tok !== S.token || mine !== seq) { return; }
+        clear(out);
+        out.appendChild(h('div', { class: 'card' }, [logTable(d.rows || []), h('div', { class: 'card-footer' }, [pager(d.page, d.total, d.per_page, function (p) { f.page = p; load(); })])]));
+      }, function (e) {
+        if (tok !== S.token || mine !== seq) { return; }
+        clear(out);
+        reportError(e);
+        out.appendChild(h('div', { class: 'alert alert-danger', text: e.message }));
+      });
+    }
+    load();
+  }
+
+  /* ---------- tài khoản ---------- */
+
+  function viewAccount() {
+    setTitle('Tài khoản');
+    var view = $('view');
+    clear(view);
+    var oldP = h('input', { type: 'password', class: 'form-control', autocomplete: 'current-password' });
+    var newP = h('input', { type: 'password', class: 'form-control', autocomplete: 'new-password' });
+    var newP2 = h('input', { type: 'password', class: 'form-control', autocomplete: 'new-password' });
+    var msg = h('div', { class: 'alert', hidden: true });
+    var btn = h('button', { type: 'submit', class: 'btn btn-primary', text: 'Đổi mật khẩu' });
+    function say(text, type) { msg.hidden = false; msg.className = 'alert alert-' + type; msg.textContent = text; }
+    var form = h('form', { on: { submit: function (e) {
+      e.preventDefault();
+      msg.hidden = true;
+      if (newP.value.length < MIN_PASSWORD) { say('Mật khẩu mới phải có tối thiểu ' + MIN_PASSWORD + ' ký tự', 'danger'); return; }
+      if (newP.value !== newP2.value) { say('Hai ô mật khẩu mới không khớp', 'danger'); return; }
+      btn.disabled = true;
+      api('POST', '/api/password.php', { old: oldP.value, 'new': newP.value }).then(function () {
+        say('Đã đổi mật khẩu.', 'success');
+        oldP.value = ''; newP.value = ''; newP2.value = '';
+      }, function (ex) { if (ex.status !== 401) { say(ex.message, 'danger'); } }).then(function () { btn.disabled = false; });
+    } } }, [
+      field('Mật khẩu hiện tại', oldP),
+      field('Mật khẩu mới (tối thiểu ' + MIN_PASSWORD + ' ký tự)', newP),
+      field('Nhập lại mật khẩu mới', newP2),
+      msg,
+      btn
+    ]);
+    view.appendChild(h('div', { class: 'row' }, [h('div', { class: 'col-md-6 col-lg-4' }, [card('Đổi mật khẩu của ' + (S.user || ''), form)])]));
+  }
+
+  /* ---------- định tuyến ---------- */
+
+  function parseHash() {
+    var raw = (location.hash || '#/').replace(/^#/, '');
+    var q = {};
+    var i = raw.indexOf('?');
+    if (i >= 0) {
+      raw.slice(i + 1).split('&').forEach(function (kv) {
+        var p = kv.split('=');
+        if (p[0]) { q[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || '').replace(/\+/g, ' ')); }
+      });
+      raw = raw.slice(0, i);
+    }
+    return { path: raw || '/', query: q };
+  }
+
+  function route() {
+    var r = parseHash();
+    if (r.path === '/login') {
+      if (S.csrf) { location.hash = S.returnHash || '#/'; return; }
+      renderLogin();
+      return;
+    }
+    if (!S.csrf) {
+      // chưa biết phiên: hỏi me.php
+      S.returnHash = location.hash || '#/';
+      api('GET', '/api/me.php').then(function (d) {
+        S.user = d.user; S.csrf = d.csrf;
+        S.returnHash = null;
+        route();
+      }, function (e) {
+        if (e.status !== 401) { toast(e.message, 'danger'); }
+      });
+      return;
+    }
+    $('login').hidden = true;
+    $('shell').hidden = false;
+    var cur = location.hash || '#/';
+    // Vừa đăng nhập lại sau khi hết phiên: giữ nguyên màn hình đang dựng (ô đang nhập không mất).
+    if (S.resume && S.rendered === cur) {
+      S.resume = false;
+      return;
+    }
+    S.resume = false;
+    S.rendered = cur;
+    var tok = ++S.token;
+    S.viewReady = false;
+    var m;
+    if (r.path === '/') { renderMenu('home'); viewHome(tok); }
+    else if (r.path === '/players') { renderMenu('players'); viewPlayers(tok); }
+    else if ((m = /^\/player\/(\d+)$/.exec(r.path))) { renderMenu('players'); viewPlayer(tok, m[1]); }
+    else if (r.path === '/log') { renderMenu('log'); viewLog(tok, r.query); }
+    else if (r.path === '/account') { renderMenu('account'); viewAccount(); }
+    else { renderMenu(''); setTitle('Không tìm thấy trang'); var v = $('view'); clear(v); v.appendChild(h('a', { href: '#/', text: 'Về trang tổng quan' })); }
+  }
+
+  window.addEventListener('hashchange', route);
+  route();
+})();
