@@ -86,4 +86,16 @@ assert_eq 200 "$HTTP_STATUS" "value 0 hợp lệ" || FAIL=1
 case "$body" in *'"ok":true'*) echo "PASS value 0 ok";; *) echo "FAIL value 0 ($body)"; FAIL=1;; esac
 case "$body" in *'"unconfirmed":false'*) echo "PASS kết quả có unconfirmed=false";; *) echo "FAIL kết quả có unconfirmed ($body)"; FAIL=1;; esac
 
+call GET '/api/catalog.php?kind=categories'; body="$BODY"
+assert_eq 200 "$HTTP_STATUS" "catalog categories" || FAIL=1
+case "$body" in *'"key":"spirit"'*) echo "PASS categories có spirit";; *) echo "FAIL categories ($body)"; FAIL=1;; esac
+http GET '/api/catalog.php?kind=items&cat=xyz&q=' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "catalog cat sai" || FAIL=1
+http GET '/api/catalog.php?kind=items&cat=mount&q=' >/dev/null
+assert_eq 200 "$HTTP_STATUS" "catalog cat=mount" || FAIL=1
+http GET '/api/catalog.php?kind=grant&type=ride' >/dev/null
+assert_eq 200 "$HTTP_STATUS" "catalog grant ride" || FAIL=1
+http GET '/api/catalog.php?kind=grant&type=xyz' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "catalog grant type sai" || FAIL=1
+
 exit $FAIL

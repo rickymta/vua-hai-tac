@@ -45,7 +45,7 @@ class MailSender
             }
             $tpl = (int)$tpl;
             if (Catalog::itemName($tpl) === null) {
-                throw new Exception('Vật phẩm ' . $tpl . ' không tồn tại');
+                throw new Exception('Vật phẩm không có trong danh mục (mã ' . $tpl . ')');
             }
             if (!is_int($qty) || $qty < 1) {
                 throw new Exception('Số lượng vật phẩm ' . $tpl . ' phải là số nguyên từ 1');

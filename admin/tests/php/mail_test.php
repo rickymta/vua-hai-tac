@@ -105,7 +105,10 @@ function test_unknown_template_rejected()
     $before = t_item_total();
     t_expect_error(function () {
         MailSender::send(T_UID, 'T8 lạ', 'x', array(120015 => 1, 99999999 => 1));
-    }, 'không tồn tại', 'mã lạ');
+    }, 'Vật phẩm không có trong danh mục', 'mã lạ');
+    t_expect_error(function () {
+        MailSender::validate('x', 'x', array(80001 => 1));
+    }, 'Vật phẩm không có trong danh mục', 'quả ác quỷ không có trong ITEMS');
     t_assert_eq($before, t_item_total(), 'không tạo vật phẩm');
     t_expect_error(function () {
         MailSender::send(T_UID, 'T8 qty', 'x', array(120015 => 0));

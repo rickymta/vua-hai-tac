@@ -53,5 +53,57 @@ function test_search_bad_kind()
     t_assert_true($ok, 'kind sai ném InvalidArgumentException');
 }
 
+function test_devil_fruit_not_in_catalog()
+{
+    t_assert_eq(null, Catalog::itemName(80001), 'id 80001 không có trong ITEMS nên bị loại');
+}
+
+function test_categories_table()
+{
+    $keys = array('equip', 'jewelry', 'fruit', 'dress', 'hero_dress', 'mount', 'pet_egg', 'copet_egg', 'gem', 'boat',
+        'element', 'card', 'fragment', 'goodwill', 'fish', 'gift', 'randgift', 'title', 'decoration', 'resource',
+        'direct', 'spirit', 'normal', 'mission');
+    $cats = Catalog::categories();
+    $got = array();
+    foreach ($cats as $c) {
+        $got[] = $c['key'];
+        if ($c['key'] === 'spirit') {
+            t_assert_true($c['note'] !== null && $c['note'] !== '', 'spirit có ghi chú');
+        }
+    }
+    t_assert_eq($keys, $got, '24 nhóm đúng thứ tự');
+    foreach (Catalog::items() as $r) {
+        t_assert_true(in_array($r['cat'], $keys, true), 'cat hợp lệ: ' . $r['id']);
+    }
+}
+
+function test_search_by_cat()
+{
+    $rows = Catalog::search('items', '', 30, 'mount');
+    t_assert_true(count($rows) > 0, 'nhóm mount không rỗng');
+    foreach ($rows as $r) {
+        t_assert_eq('mount', $r['cat'], 'mọi dòng thuộc mount');
+    }
+}
+
+function test_grants()
+{
+    $ids = array();
+    foreach (Catalog::grants('ride') as $r) {
+        t_assert_true($r['id'] >= 1 && $r['id'] <= 36, 'ride id 1..36');
+        $ids[$r['id']] = true;
+    }
+    t_assert_eq(count($ids), count(Catalog::grants('ride')), 'ride không trùng');
+    $pet = unserialize(file_get_contents('/home/pirate/rpcfw/data/btstore/PET'));
+    t_assert_true(count(Catalog::grants('pet')) > 0, 'có pet');
+    foreach (Catalog::grants('pet') as $r) {
+        t_assert_true(isset($pet[$r['id']]), 'pet có trong PET: ' . $r['id']);
+    }
+    $first = Catalog::grants('title');
+    t_assert_eq($first[0]['name'], Catalog::grantName('title', $first[0]['id']), 'grantName');
+    t_assert_eq(null, Catalog::grantName('ride', 9999), 'grantName lạ');
+}
+
 t_run(array('test_item_120015_exists', 'test_hero_10001_is_usopp', 'test_unknown_returns_null',
-    'test_search_by_name', 'test_search_by_exact_id', 'test_search_limit', 'test_search_bad_kind'));
+    'test_search_by_name', 'test_search_by_exact_id', 'test_search_limit', 'test_search_bad_kind',
+    'test_devil_fruit_not_in_catalog', 'test_categories_table', 'test_search_by_cat', 'test_grants'));
