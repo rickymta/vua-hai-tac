@@ -29,6 +29,15 @@ class VhtAdmin
         }
     }
 
+    // switch của PHP 5 so sánh lỏng (0 == 'soul_blue' là true): khoá/kind không phải chuỗi thì từ chối trước switch.
+    private static function requireString($key)
+    {
+        if (!is_string($key)) {
+            Logger::warning('vhtadmin: key is not a string: %s', var_export($key, true));
+            throw new Exception('fake');
+        }
+    }
+
     // Giá trị đích khi cộng/trừ (giống Actions::clampDelta của trang quản trị): cộng không làm giảm,
     // trừ không làm tăng và không xuống dưới 0.
     private static function clamp($before, $delta)
@@ -108,6 +117,7 @@ class VhtAdmin
     public function addSecondary($uid, $key, $delta)
     {
         $this->guard($uid);
+        self::requireString($key);
         $uid = intval($uid);
         $delta = intval($delta);
         switch ($key) {
@@ -262,6 +272,459 @@ class VhtAdmin
         }
         Logger::warning('vhtadmin.addSecondary: unknown key %s', $key);
         throw new Exception('fake');
+    }
+
+    /* ---------------------------------------------------------------------------------------------
+     * Tướng, đặt lại, cấp, điểm sao. Các hàm tĩnh public bên dưới là phép tính thuần (chỉ đọc dữ liệu
+     * game qua btstore), trang quản trị dùng lại chúng để kiểm giới hạn và biết giá trị đích.
+     * ------------------------------------------------------------------------------------------- */
+
+    // value của resetTreasure trong config/config.json của trang quản trị cũ.
+    const TREASURE_HUNT_NUM = 9999;
+
+    // Giá trị đặt lại, lấy từ resetSmelting / resetTreasure / resetElement / resetGetHaki (DatabaseManager.php).
+    public static function resetValues($kind)
+    {
+        $all = array(
+            'smelting' => array('smelt_times' => 0),
+            'treasure' => array('hunt_aviable_num' => self::TREASURE_HUNT_NUM, 'gold_refresh_num' => 0),
+            'element' => array('playtimes' => 3, 'movetimes' => 15, 'refreshtimes' => 5),
+            'haki' => array('bellyTimes' => 255, 'goldTimes' => 0),
+        );
+        return (is_string($kind) && isset($all[$kind])) ? $all[$kind] : null;
+    }
+
+    private static function expTable($htid)
+    {
+        $expId = btstore_get()->CREATURES[intval($htid)][CreatureInfoKey::expId];
+        return btstore_get()->EXP_TBL[$expId];
+    }
+
+    // Cấp tối đa của tướng chính: hết bảng kinh nghiệm (MasterHeroObj::fixLevel không lên quá bảng) và UserConf::MAX_LEVEL.
+    public static function mainHeroMaxLevel($htid)
+    {
+        $max = 1;
+        foreach (self::expTable($htid) as $lv => $exp) {
+            $max = max($max, intval($lv));
+        }
+        return min($max, UserConf::MAX_LEVEL);
+    }
+
+    // all_exp của tướng chính vừa đạt cấp $level (exp dư 0): tổng lv_2..lv_<level> của bảng kinh nghiệm, cách cộng như
+    // addMainHero1Level của trang cũ. Bảng là bảng game dùng lúc chạy (btstore EXP_TBL, cũng là bảng
+    // MasterHeroObj::fixLevel dùng lúc đăng nhập) nên fixLevel tính lại ra đúng $level. Không dùng bảng id 2 của
+    // level_up_exp.xml trong trang cũ: bảng đó khác bảng game và tổng tới cấp 200 vượt giới hạn cột all_exp.
+    public static function mainHeroAllExp($htid, $level)
+    {
+        $sum = 0;
+        foreach (self::expTable($htid) as $lv => $exp) {
+            if (intval($lv) >= 2 && intval($lv) <= $level) {
+                $sum += intval($exp);
+            }
+        }
+        return $sum;
+    }
+
+    // Sao (consid) dùng khi tinh bàn chính lên từ cấp $k lên $k+1, như Astrolabe::levelUpMain; 0 nếu đã tối đa.
+    private static function astrolabeStar($k)
+    {
+        $tray = btstore_get()->ASTROLABE_TRAYMAIN;
+        $stage = intval(ceil(($k + 1) / AstrolabeDef::ASTROLABE_AST_MAIN_STAGE));
+        $index = $k % AstrolabeDef::ASTROLABE_AST_MAIN_STAGE;
+        if ($stage > count($tray) || $index + 1 > count($tray[$stage])) {
+            return 0;
+        }
+        return intval($tray[$stage][$index]);
+    }
+
+    public static function astrolabeMaxLevel()
+    {
+        $k = 0;
+        while (self::astrolabeStar($k) > 0) {
+            $k++;
+        }
+        return $k;
+    }
+
+    // all_levlup_exp của tinh bàn chính ở cấp $level: tổng kinh nghiệm của từng lần lên cấp (checkLevelUpCondition:
+    // tinh bàn chính dùng mốc 1 của ASTROLABE_EXP[astExpId]). Ở cấp tối đa trùng với updateLevelAstrolabe của trang cũ.
+    public static function astrolabeAllExp($level)
+    {
+        $sum = 0;
+        for ($k = 0; $k < $level; $k++) {
+            $cid = self::astrolabeStar($k);
+            if ($cid == 0) {
+                break;
+            }
+            $expid = intval(btstore_get()->ASTROLABE_STARS[$cid]['astExpId']);
+            if ($expid <= 0) {
+                continue;
+            }
+            $aryexp = btstore_get()->ASTROLABE_EXP[$expid];
+            if (count($aryexp) >= 1) {
+                foreach ($aryexp[1] as $exp => $needLevel) {
+                    $sum += intval($exp);
+                }
+            }
+        }
+        return $sum;
+    }
+
+    // Cấp tối đa của phòng thuyền và nghiên cứu: hết bảng CABIN_LV / ST_LV.
+    public static function shipTechMaxLevel()
+    {
+        $res = array();
+        foreach (array('CABIN_LV', 'ST_LV') as $name) {
+            $max = 0;
+            foreach (btstore_get()->$name as $id => $levels) {
+                foreach ($levels as $lv => $cost) {
+                    $max = max($max, intval($lv));
+                }
+            }
+            $res[] = $max;
+        }
+        return min($res);
+    }
+
+    // Số lần chuyển sinh mặc định khi đặt cấp đồng đội, như addPartnerHeroLevel: floor((cấp - 45) / 5), trong [0, tối đa].
+    public static function defaultRebirth($level)
+    {
+        return intval(max(0, min(floor(($level - 45) / 5), HeroConf::MAX_REBIRTH_NUM)));
+    }
+
+    // Phần ghi của setLevel('partner_hero'): hid => cột cần ghi. Bỏ tướng chính và tướng đã đúng cấp lẫn chuyển sinh.
+    // Đổi cấp thì exp về 0 (exp cũ có thể vượt mốc cấp mới làm tướng tự lên cấp) và cập nhật upgrade_time như HeroObj::addExp.
+    public static function partnerChanges(array $rows, $level, $rebirth, $now)
+    {
+        $res = array();
+        foreach ($rows as $r) {
+            if (HeroUtil::isMasterHero(intval($r['htid']))) {
+                continue;
+            }
+            if (intval($r['level']) != $level) {
+                $res[intval($r['hid'])] = array('level' => $level, 'rebirthNum' => $rebirth, 'exp' => 0, 'upgrade_time' => $now);
+            } else if (intval($r['rebirthNum']) != $rebirth) {
+                $res[intval($r['hid'])] = array('rebirthNum' => $rebirth);
+            }
+        }
+        return $res;
+    }
+
+    private static function checkRange($what, $value, $min, $max)
+    {
+        if ($value < $min || $value > $max) {
+            Logger::warning('vhtadmin: %s %d out of range [%d, %d]', $what, $value, $min, $max);
+            throw new Exception('fake');
+        }
+    }
+
+    // Phiên của người chơi giữ bản sao một số dữ liệu (hero.arrHeroAttr, user.smelting, boat.boatInfo); sau khi ghi
+    // thẳng qua Dao thì bỏ bản sao đó để lần gọi sau game đọc lại từ database.
+    private static function dropSession($key)
+    {
+        RPCContext::getInstance()->unsetSession($key);
+    }
+
+    private static function dropSmeltingSession()
+    {
+        self::dropSession('user.smelting');
+        MySmelting::release();
+    }
+
+    /**
+     * Thêm tướng vào va_user['heroes'] (tướng vào quán rượu, người chơi chiêu mộ được), qua đối tượng người chơi
+     * của phiên như rpcfw/test/AddHeroTest.php. Trả 'exists' nếu người chơi đã có tướng này.
+     */
+    public function addHero($uid, $htid)
+    {
+        $this->guard($uid);
+        $uid = intval($uid);
+        $htid = intval($htid);
+        if (!HeroUtil::checkHtid($htid) || HeroUtil::isMasterHero($htid)) {
+            Logger::warning('vhtadmin.addHero: invalid htid %d', $htid);
+            throw new Exception('fake');
+        }
+        $user = EnUser::getUserObj($uid);
+        if (in_array($htid, $user->getAllHero())) {
+            return 'exists';
+        }
+        // Hàm của game: thêm htid vào va_user['heroes'] và báo hệ thống thành tựu; update() ghi va_user và phiên.
+        $user->addNewHeroToPub($htid);
+        $user->update();
+        return 'ok';
+    }
+
+    /**
+     * Đặt lại bộ đếm hằng ngày (giá trị: resetValues). Trả 'not_open' nếu người chơi chưa có dòng của tính năng.
+     */
+    public function reset($uid, $kind)
+    {
+        $this->guard($uid);
+        self::requireString($kind);
+        $uid = intval($uid);
+        $set = self::resetValues($kind);
+        switch ($kind) {
+            case 'smelting':
+                if (SmeltingDao::getSmeltingInfo($uid) === false) {
+                    return 'not_open';
+                }
+                SmeltingDao::updSmeltingInfo($uid, $set);
+                self::dropSmeltingSession();
+                return 'ok';
+            case 'treasure':
+                // Không dùng TreasureLogic::getInfo: hàm đó tạo dòng mặc định.
+                $row = TreasureDao::getByUid($uid, array('hunt_aviable_num'));
+                if (empty($row)) {
+                    return 'not_open';
+                }
+                TreasureDao::update($uid, $set);
+                return 'ok';
+            case 'element':
+                $row = ElementSysDao::get($uid, array('playtimes'));
+                if (empty($row)) {
+                    return 'not_open';
+                }
+                ElementSysDao::update($uid, $set);
+                return 'ok';
+            case 'haki':
+                $row = HakiDao::get($uid, array('bellyTimes'));
+                if (empty($row)) {
+                    return 'not_open';
+                }
+                HakiDao::update($uid, $set);
+                return 'ok';
+        }
+        Logger::warning('vhtadmin.reset: unknown kind %s', $kind);
+        throw new Exception('fake');
+    }
+
+    /**
+     * Cộng/trừ cùng một lượng cho sao đỏ và sao tím, như addNumberStarTreasure / addNumberStarSmelting:
+     * treasure: va_treasure red_score/purple_score; smelting: va_smelt_info integral red/purple.
+     * Mỗi loại sao cắt riêng về [0, 2000000000].
+     */
+    public function addStars($uid, $kind, $delta)
+    {
+        $this->guard($uid);
+        self::requireString($kind);
+        $uid = intval($uid);
+        $delta = intval($delta);
+        switch ($kind) {
+            case 'treasure':
+                $row = TreasureDao::getByUid($uid, array('va_treasure'));
+                if (empty($row)) {
+                    return 'not_open';
+                }
+                $va = $row['va_treasure'];
+                // Như TreasureLogic::getInfo: chưa có red_score thì game coi cả hai loại sao là 0 (purple_score cũ
+                // nếu còn sót lại sẽ bị ghi đè ở lần tầm bảo sau).
+                if (!isset($va['red_score'])) {
+                    $va['red_score'] = 0;
+                    $va['purple_score'] = 0;
+                }
+                $changed = false;
+                foreach (array('red_score', 'purple_score') as $f) {
+                    $cur = isset($va[$f]) ? intval($va[$f]) : 0;
+                    $t = self::clamp($cur, $delta);
+                    if ($t != $cur) {
+                        $va[$f] = $t;
+                        $changed = true;
+                    }
+                }
+                if ($changed) {
+                    TreasureDao::update($uid, array('va_treasure' => $va));
+                }
+                return 'ok';
+            case 'smelting':
+                $row = SmeltingDao::getSmeltingInfo($uid);
+                if ($row === false) {
+                    return 'not_open';
+                }
+                $va = $row['va_smelt_info'];
+                if (!isset($va['artificers'])) {
+                    // Dữ liệu dạng cũ: chuyển như MySmelting::addKeyForArtificers.
+                    $va = array('integral' => array('red' => 0, 'purple' => 0), 'artificers' => $va);
+                }
+                $changed = false;
+                foreach (array('red', 'purple') as $f) {
+                    $cur = isset($va['integral'][$f]) ? intval($va['integral'][$f]) : 0;
+                    $t = self::clamp($cur, $delta);
+                    if ($t != $cur) {
+                        $va['integral'][$f] = $t;
+                        $changed = true;
+                    }
+                }
+                if ($changed) {
+                    SmeltingDao::updSmeltingInfo($uid, array('va_smelt_info' => $va));
+                    self::dropSmeltingSession();
+                }
+                return 'ok';
+        }
+        Logger::warning('vhtadmin.addStars: unknown kind %s', $kind);
+        throw new Exception('fake');
+    }
+
+    /**
+     * Đặt cấp. $kind: astrolabe (tinh bàn chính), ship_tech (mọi phòng thuyền và mọi nghiên cứu), main_hero (tướng chính),
+     * partner_hero (mọi đồng đội: cấp và $rebirth). Cấp ngoài giới hạn của dữ liệu game thì ném fake (trang quản trị
+     * đã kiểm trước). Cấp đã đúng thì không ghi gì.
+     */
+    public function setLevel($uid, $kind, $level, $rebirth = 0)
+    {
+        $this->guard($uid);
+        self::requireString($kind);
+        $uid = intval($uid);
+        $level = intval($level);
+        $rebirth = intval($rebirth);
+        switch ($kind) {
+            case 'astrolabe':
+                return self::setAstrolabeLevel($uid, $level);
+            case 'main_hero':
+                return self::setMainHeroLevel($uid, $level);
+            case 'partner_hero':
+                return self::setPartnerLevel($uid, $level, $rebirth);
+            case 'ship_tech':
+                return self::setShipTechLevel($uid, $level);
+        }
+        Logger::warning('vhtadmin.setLevel: unknown kind %s', $kind);
+        throw new Exception('fake');
+    }
+
+    private static function setAstrolabeLevel($uid, $level)
+    {
+        self::checkRange('astrolabe level', $level, 0, self::astrolabeMaxLevel());
+        $where = array(array(AstrolabeDef::ASTROLABE_SQL_FIELD_UID, '=', $uid),
+            array(AstrolabeDef::ASTROLABE_SQL_FIELD_AST_TYPE, '=', AstrolabeDef::ASTROLABE_AST_TYPE_MAIN));
+        $rows = AstrolabeDAO::getInfoFromAstTable(array(AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL), $where);
+        if (empty($rows)) {
+            return 'not_open';
+        }
+        if (intval($rows[0][AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL]) == $level) {
+            return 'ok';
+        }
+        AstrolabeDAO::updateAstTable(array(AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL => $level,
+            AstrolabeDef::ASTROLABE_SQL_FIELD_AST_ALL_EXP => self::astrolabeAllExp($level)), $where);
+        // Như Astrolabe::levelUpMain: thuộc tính tinh bàn đổi thì tính lại thông tin chiến đấu.
+        EnUser::modifyBattleInfo();
+        return 'ok';
+    }
+
+    // Mọi dòng t_hero của người chơi (cả tướng ở quán rượu), như các câu UPDATE của trang cũ. Không lọc theo hid nên
+    // LocalQueryCache không giữ bản sao thiếu cột.
+    private static function heroRows($uid)
+    {
+        $data = new CData();
+        $rows = $data->select(array('hid', 'htid', 'level', 'rebirthNum', 'exp'))->from('t_hero')
+            ->where(array('uid', '=', $uid))->query();
+        return is_array($rows) ? $rows : array();
+    }
+
+    private static function masterRow(array $rows)
+    {
+        foreach ($rows as $r) {
+            if (HeroUtil::isMasterHero(intval($r['htid']))) {
+                return $r;
+            }
+        }
+        return null;
+    }
+
+    // Sau khi ghi t_hero qua HeroDao: bỏ bản sao tướng trong phiên và đánh dấu tính lại thông tin chiến đấu
+    // (như HeroObj::update khi đổi cột level/rebirthNum).
+    private static function afterHeroWrite()
+    {
+        self::dropSession('hero.arrHeroAttr');
+        EnUser::modifyBattleInfo();
+    }
+
+    private static function setMainHeroLevel($uid, $level)
+    {
+        $m = self::masterRow(self::heroRows($uid));
+        if ($m === null) {
+            return 'not_open';
+        }
+        $htid = intval($m['htid']);
+        self::checkRange('main_hero level', $level, 1, self::mainHeroMaxLevel($htid));
+        if (intval($m['level']) == $level) {
+            return 'ok';
+        }
+        // level, exp, all_exp khớp nhau: MasterHeroObj::fixLevel lúc đăng nhập tính lại cấp từ all_exp; nếu all_exp
+        // nhỏ hơn cấp thì game ghi FATAL "level degrade" và đóng kết nối.
+        HeroDao::update(intval($m['hid']), array('level' => $level, 'exp' => 0,
+            'all_exp' => self::mainHeroAllExp($htid, $level), 'upgrade_time' => Util::getTime()));
+        self::afterHeroWrite();
+        if (RPCContext::getInstance()->getSession('global.level') !== null) {
+            RPCContext::getInstance()->setSession('global.level', $level);
+        }
+        return 'ok';
+    }
+
+    private static function setPartnerLevel($uid, $level, $rebirth)
+    {
+        $rows = self::heroRows($uid);
+        $m = self::masterRow($rows);
+        if ($m === null) {
+            return 'not_open';
+        }
+        // Đồng đội không vượt cấp tướng chính (HeroObj::getMaxLevel).
+        self::checkRange('partner_hero level', $level, 1, min(intval($m['level']), HeroConf::MAX_LEVEL));
+        self::checkRange('partner_hero rebirth', $rebirth, 0, HeroConf::MAX_REBIRTH_NUM);
+        $changes = self::partnerChanges($rows, $level, $rebirth, Util::getTime());
+        foreach ($changes as $hid => $set) {
+            HeroDao::update($hid, $set);
+        }
+        if (!empty($changes)) {
+            self::afterHeroWrite();
+        }
+        return 'ok';
+    }
+
+    private static function setShipTechLevel($uid, $level)
+    {
+        $m = self::masterRow(self::heroRows($uid));
+        if ($m === null) {
+            return 'not_open';
+        }
+        // Phòng thuyền không vượt cấp người chơi (SailboatLogic::upgradeCabinLv) và hết bảng CABIN_LV / ST_LV.
+        self::checkRange('ship_tech level', $level, 1, min(intval($m['level']), self::shipTechMaxLevel()));
+        // Không dùng SailboatInfo/MyBoat: chưa có thuyền thì chúng tạo thuyền mới.
+        $boat = SailboatDao::getBoatInfoByUid($uid, array('va_boat_info'));
+        if (empty($boat)) {
+            return 'not_open';
+        }
+        $va = $boat['va_boat_info'];
+        $changed = false;
+        if (isset($va['cabin_id_lv']) && is_array($va['cabin_id_lv'])) {
+            foreach ($va['cabin_id_lv'] as $id => $cabin) {
+                if (intval($cabin['level']) != $level) {
+                    $va['cabin_id_lv'][$id]['level'] = $level;
+                    $changed = true;
+                }
+            }
+        }
+        if ($changed) {
+            SailboatDao::updateBoatInfo($uid, array('va_boat_info' => $va));
+            self::dropSession('boat.boatInfo');
+            EnUser::modifyBattleInfo();
+        }
+        // Nghiên cứu: như updateLevelRoomShipTechnology, chưa có dòng thì bỏ qua (MySciTech sẽ tạo dòng mới).
+        $st = SciTechDao::getStInfo($uid);
+        if ($st !== false && isset($st['va_st_info']['st_id_lv']) && is_array($st['va_st_info']['st_id_lv'])) {
+            $need = false;
+            foreach ($st['va_st_info']['st_id_lv'] as $id => $tech) {
+                if (intval($tech['lv']) != $level) {
+                    $need = true;
+                }
+            }
+            if ($need) {
+                // Hàm của game (lệnh console upSciTechLv): đặt mọi nghiên cứu về một cấp, save() ghi database và
+                // đánh dấu tính lại thông tin chiến đấu; phiên sailboat.sci được cập nhật luôn.
+                $sci = new MySciTech();
+                $sci->upSciTechLv($level);
+                $sci->save();
+            }
+        }
+        return 'ok';
     }
 }
 /* vim: set ts=4 sw=4 sts=4 tw=100 et: */

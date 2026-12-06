@@ -20,6 +20,17 @@ if (($def['kind'] === 'delta' || $def['kind'] === 'set')
     && Actions::parseInt(isset($in['value']) ? $in['value'] : null) === null) {
     Api::error('unprocessable', 'Số lượng phải là số nguyên', 422);
 }
+if ($def['kind'] === 'level') {
+    if (Actions::parseInt(isset($in['level']) ? $in['level'] : null) === null) {
+        Api::error('unprocessable', 'Cấp phải là số nguyên', 422);
+    }
+    if (isset($in['rebirth']) && $in['rebirth'] !== '' && Actions::parseInt($in['rebirth']) === null) {
+        Api::error('unprocessable', 'Số lần chuyển sinh phải là số nguyên', 422);
+    }
+}
+if ($def['kind'] === 'hero' && Actions::parseInt(isset($in['htid']) ? $in['htid'] : null) === null) {
+    Api::error('unprocessable', 'Mã tướng phải là số nguyên', 422);
+}
 if ($def['kind'] === 'mail') {
     if (!isset($in['items']) || !is_array($in['items']) || count($in['items']) === 0) {
         Api::error('unprocessable', 'Chưa chọn vật phẩm nào', 422);

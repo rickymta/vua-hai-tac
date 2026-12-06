@@ -5,6 +5,7 @@ require_once dirname(__FILE__) . '/GameWrite.php';
 require_once dirname(__FILE__) . '/Readers.php';
 require_once dirname(__FILE__) . '/Db.php';
 require_once dirname(__FILE__) . '/MailSender.php';
+require_once dirname(__FILE__) . '/Catalog.php';
 
 class Actions
 {
@@ -37,7 +38,87 @@ class Actions
             $res[] = array('key' => $key, 'group' => 'mail', 'label' => $p['label'], 'route' => 2, 'kind' => 'pack',
                 'min' => 1, 'max' => 10, 'default' => $p['stacks'], 'note' => $p['note']);
         }
+        foreach (self::starKinds() as $kind => $label) {
+            $res[] = array('key' => 'stars_' . $kind, 'group' => 'secondary', 'label' => $label, 'route' => 3,
+                'kind' => 'delta', 'stars' => $kind, 'min' => 0, 'max' => self::MAX_SECONDARY,
+                'note' => 'Cộng/trừ cùng một lượng cho sao đỏ và sao tím; mỗi loại tối đa 2.000.000.000');
+        }
+        $res[] = array('key' => 'hero_add', 'group' => 'hero', 'label' => 'Thêm đồng đội vào tài khoản', 'route' => 3,
+            'kind' => 'hero', 'min' => null, 'max' => null, 'note' => 'Tướng vào quán rượu để người chơi tự chiêu mộ. Không gỡ lại được. '
+            . 'Nếu người chơi đang online, có thể phải đăng nhập lại mới thấy.');
+        foreach (self::resetKinds() as $kind => $r) {
+            $res[] = array('key' => 'reset_' . $kind, 'group' => 'reset', 'label' => $r[0], 'route' => 3,
+                'kind' => 'reset', 'reset' => $kind, 'min' => null, 'max' => null, 'note' => $r[1]);
+        }
+        $lim = self::levelLimits();
+        foreach (self::levelKinds() as $kind => $l) {
+            $d = array('key' => 'level_' . $kind, 'group' => 'level', 'label' => $l[0], 'route' => 3, 'kind' => 'level',
+                'level' => $kind, 'min' => $lim[$kind][0], 'max' => $lim[$kind][1],
+                'note' => $l[1] . ' Nếu người chơi đang online, có thể phải đăng nhập lại mới thấy.');
+            if ($kind === 'partner_hero') {
+                $d['rebirth_min'] = $lim['rebirth'][0];
+                $d['rebirth_max'] = $lim['rebirth'][1];
+            }
+            $res[] = $d;
+        }
         return $res;
+    }
+
+    // Điểm sao (VhtAdmin::addStars): kind => nhãn.
+    public static function starKinds()
+    {
+        return array('treasure' => 'Sao tầm bảo', 'smelting' => 'Sao chế đồ');
+    }
+
+    // Đặt lại (VhtAdmin::reset): kind => array(nhãn, ghi chú). Giá trị đặt lại: VhtAdmin::resetValues.
+    public static function resetKinds()
+    {
+        return array(
+            'smelting' => array('Đặt lại chế tạo', 'Số lần chế tạo trong ngày về 0.'),
+            'treasure' => array('Đặt lại tầm bảo', 'Lượt tầm bảo thành 9.999, lượt làm mới bằng vàng về 0.'),
+            'element' => array('Đặt lại xếp nguyên tố', 'Lượt chơi 3, lượt di chuyển 15, lượt làm mới 5.'),
+            'haki' => array('Đặt lại lượt haki', 'Lượt luyện haki bằng bạc thành 255, lượt bằng vàng về 0.'),
+        );
+    }
+
+    // Đặt cấp (VhtAdmin::setLevel): kind => array(nhãn, ghi chú).
+    public static function levelKinds()
+    {
+        return array(
+            'main_hero' => array('Cấp tướng chính',
+                'Đặt cấp tướng chính; kinh nghiệm dư về 0, tổng kinh nghiệm tính theo bảng của game. '
+                . 'Hạ cấp tướng chính không hạ cấp đồng đội và phòng thuyền.'),
+            'partner_hero' => array('Cấp và chuyển sinh đồng đội',
+                'Đặt cùng một cấp và số lần chuyển sinh cho mọi đồng đội (cả tướng ở quán rượu); cấp tối đa bằng cấp tướng chính. '
+                . 'Bỏ trống chuyển sinh thì lấy như trang cũ: (cấp − 45) / 5, làm tròn xuống.'),
+            'astrolabe' => array('Cấp tinh bàn', 'Đặt cấp tinh bàn chính; tổng kinh nghiệm tính theo bảng của game.'),
+            'ship_tech' => array('Cấp phòng thuyền và nghiên cứu',
+                'Đặt cùng một cấp cho mọi phòng thuyền và mọi nghiên cứu; tối đa bằng cấp tướng chính.'),
+        );
+    }
+
+    private static $limits = null;
+
+    // Giới hạn cấp lấy từ dữ liệu game (btstore, Hero.cfg.php, User.cfg.php): kind => array(min, max).
+    // partner_hero và ship_tech còn bị chặn bởi cấp tướng chính của từng người chơi (kiểm lúc chạy).
+    public static function levelLimits()
+    {
+        if (self::$limits === null) {
+            Rpcfw::vhtAdmin();
+            $main = null;
+            foreach (UserConf::$MASTER_HEROES as $htid => $x) {
+                $m = VhtAdmin::mainHeroMaxLevel($htid);
+                $main = ($main === null) ? $m : min($main, $m);
+            }
+            self::$limits = array(
+                'main_hero' => array(1, $main),
+                'partner_hero' => array(1, HeroConf::MAX_LEVEL),
+                'astrolabe' => array(0, VhtAdmin::astrolabeMaxLevel()),
+                'ship_tech' => array(1, VhtAdmin::shipTechMaxLevel()),
+                'rebirth' => array(0, HeroConf::MAX_REBIRTH_NUM),
+            );
+        }
+        return self::$limits;
     }
 
     // Chỉ số phụ (đường 3, VhtAdmin::addSecondary): khoá => nhãn. Khoá trùng với Readers::secondary.
@@ -164,8 +245,20 @@ class Actions
         if ($def['route'] === 2) {
             return self::execMail($def, $uid, $params);
         }
+        if ($def['route'] === 3 && $def['kind'] === 'delta' && isset($def['stars'])) {
+            return self::execStars($def, $uid, $params);
+        }
         if ($def['route'] === 3 && $def['kind'] === 'delta') {
             return self::execSecondary($def, $uid, $params);
+        }
+        if ($def['kind'] === 'hero') {
+            return self::execHero($def, $uid, $params);
+        }
+        if ($def['kind'] === 'reset') {
+            return self::execReset($def, $uid);
+        }
+        if ($def['kind'] === 'level') {
+            return self::execLevel($def, $uid, $params);
         }
         return self::fail(null, 'Thao tác chưa được hỗ trợ');
     }
@@ -274,6 +367,212 @@ class Actions
         }
         return array('ok' => true, 'before' => $before, 'after' => $target,
             'message' => $msg . $def['label'] . ': ' . $before . ' → ' . $target, 'clamped' => $clamped);
+    }
+
+    private static function noResponse($before, $after, $clamped = false)
+    {
+        return array('ok' => false, 'before' => $before, 'after' => $after,
+            'message' => 'Máy chủ game không phản hồi, chưa xác nhận được thay đổi', 'clamped' => $clamped);
+    }
+
+    private static function readStars($uid, $kind)
+    {
+        $s = Readers::stars($uid);
+        return $s[$kind];
+    }
+
+    // Điểm sao: cùng một lượng cho sao đỏ và sao tím, mỗi loại cắt riêng theo clampDelta (VhtAdmin cắt y như vậy).
+    private static function execStars(array $def, $uid, array $params)
+    {
+        $kind = $def['stars'];
+        $value = self::parseInt(isset($params['value']) ? $params['value'] : null);
+        if ($value === null) {
+            return self::fail(null, 'Số lượng phải là số nguyên');
+        }
+        $before = self::readStars($uid, $kind);
+        if ($before === null) {
+            return self::fail(null, 'Người chơi chưa mở tính năng này');
+        }
+        $target = array();
+        $clamped = false;
+        foreach (array('red', 'purple') as $f) {
+            $target[$f] = self::clampDelta($before[$f], $value, $def['max']);
+            if ($target[$f] !== $before[$f] + $value) {
+                $clamped = true;
+            }
+        }
+        $msg = $clamped ? 'Đã cắt về giới hạn. ' : '';
+        if ($target === $before) {
+            return array('ok' => true, 'before' => $before, 'after' => $before,
+                'message' => $msg . 'Không có gì thay đổi', 'clamped' => $clamped);
+        }
+        GameWrite::callAdmin($uid, 'addStars', array($kind, $value));
+        $ok = GameWrite::waitFor(function () use ($uid, $kind, $target) {
+            return Actions::readStars($uid, $kind) === $target;
+        });
+        if (!$ok) {
+            return self::noResponse($before, self::readStars($uid, $kind), $clamped);
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $target, 'clamped' => $clamped,
+            'message' => $msg . $def['label'] . ': đỏ ' . $before['red'] . ' → ' . $target['red']
+                . ', tím ' . $before['purple'] . ' → ' . $target['purple']);
+    }
+
+    // Thêm tướng: before/after là số tướng trong va_user['heroes'].
+    private static function execHero(array $def, $uid, array $params)
+    {
+        $htid = self::parseInt(isset($params['htid']) ? $params['htid'] : null);
+        if ($htid === null) {
+            return self::fail(null, 'Mã tướng phải là số nguyên');
+        }
+        Rpcfw::boot();
+        if (isset(UserConf::$MASTER_HEROES[$htid])) {
+            return self::fail(null, 'Không thể thêm tướng chính');
+        }
+        $name = Catalog::heroName($htid);
+        if ($name === null || !HeroUtil::checkHtid($htid)) {
+            return self::fail(null, 'Tướng không có trong danh mục');
+        }
+        $heroes = Readers::heroes($uid);
+        $before = count($heroes);
+        if (in_array($htid, $heroes, true)) {
+            return self::fail($before, 'Người chơi đã có tướng này');
+        }
+        GameWrite::callAdmin($uid, 'addHero', array($htid));
+        $ok = GameWrite::waitFor(function () use ($uid, $htid) {
+            return in_array($htid, Readers::heroes($uid), true);
+        });
+        $after = count(Readers::heroes($uid));
+        if (!$ok) {
+            return self::noResponse($before, $after);
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
+            'message' => 'Đã thêm tướng ' . $name . ' (' . $htid . ')');
+    }
+
+    private static function readReset($uid, $kind)
+    {
+        $r = Readers::resets($uid);
+        return $r[$kind];
+    }
+
+    private static function execReset(array $def, $uid)
+    {
+        $kind = $def['reset'];
+        $before = self::readReset($uid, $kind);
+        if ($before === null) {
+            return self::fail(null, 'Người chơi chưa mở tính năng này');
+        }
+        Rpcfw::vhtAdmin();
+        $target = VhtAdmin::resetValues($kind);
+        if ($before === $target) {
+            return array('ok' => true, 'before' => $before, 'after' => $before,
+                'message' => 'Không có gì thay đổi', 'clamped' => false);
+        }
+        GameWrite::callAdmin($uid, 'reset', array($kind));
+        $ok = GameWrite::waitFor(function () use ($uid, $kind, $target) {
+            return Actions::readReset($uid, $kind) === $target;
+        });
+        if (!$ok) {
+            return self::noResponse($before, self::readReset($uid, $kind));
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $target, 'clamped' => false,
+            'message' => $def['label'] . ': xong');
+    }
+
+    // Trạng thái sau khi đặt cấp $level (và $rebirth) đã xong chưa. $exact: tướng chính/tinh bàn còn phải có đúng
+    // tổng kinh nghiệm VhtAdmin tính; false: chỉ so cấp (dùng để biết "không có gì thay đổi").
+    private static function levelReached($kind, $cur, $level, $rebirth, $htid, $exact)
+    {
+        if ($cur === null) {
+            return false;
+        }
+        switch ($kind) {
+            case 'main_hero':
+                return $cur['level'] === $level && (!$exact
+                    || ($cur['exp'] === 0 && $cur['all_exp'] === VhtAdmin::mainHeroAllExp($htid, $level)));
+            case 'astrolabe':
+                return $cur['level'] === $level && (!$exact
+                    || $cur['all_levlup_exp'] === VhtAdmin::astrolabeAllExp($level));
+            case 'partner_hero':
+                foreach ($cur as $h) {
+                    if ($h['level'] !== $level || $h['rebirthNum'] !== $rebirth) {
+                        return false;
+                    }
+                }
+                return true;
+            case 'ship_tech':
+                foreach (array_merge(array_values($cur['cabins']), array_values($cur['sci'])) as $lv) {
+                    if ($lv !== $level) {
+                        return false;
+                    }
+                }
+                return true;
+        }
+        return false;
+    }
+
+    // Đặt cấp. Cấp (và số lần chuyển sinh) ngoài giới hạn của dữ liệu game bị từ chối trước khi gọi lcserver.
+    private static function execLevel(array $def, $uid, array $params)
+    {
+        $kind = $def['level'];
+        $level = self::parseInt(isset($params['level']) ? $params['level'] : null);
+        if ($level === null) {
+            return self::fail(null, 'Cấp phải là số nguyên');
+        }
+        Rpcfw::vhtAdmin();
+        $main = Readers::levels($uid, 'main_hero');
+        $htid = Readers::levels($uid, 'master_htid');
+        $before = Readers::levels($uid, $kind);
+        if ($main === null || $before === null) {
+            return self::fail(null, 'Người chơi chưa mở tính năng này');
+        }
+        $min = $def['min'];
+        $max = $def['max'];
+        if ($kind === 'main_hero') {
+            $max = VhtAdmin::mainHeroMaxLevel($htid);
+        } else if ($kind === 'partner_hero' || $kind === 'ship_tech') {
+            $max = min($max, $main['level']);
+        }
+        if ($level < $min || $level > $max) {
+            return self::fail($before, 'Cấp phải từ ' . $min . ' đến ' . $max);
+        }
+        $rebirth = 0;
+        if ($kind === 'partner_hero') {
+            $raw = isset($params['rebirth']) ? $params['rebirth'] : null;
+            if ($raw === null || $raw === '') {
+                $rebirth = VhtAdmin::defaultRebirth($level);
+            } else {
+                $rebirth = self::parseInt($raw);
+                if ($rebirth === null) {
+                    return self::fail($before, 'Số lần chuyển sinh phải là số nguyên');
+                }
+                if ($rebirth < $def['rebirth_min'] || $rebirth > $def['rebirth_max']) {
+                    return self::fail($before, 'Số lần chuyển sinh phải từ ' . $def['rebirth_min'] . ' đến ' . $def['rebirth_max']);
+                }
+            }
+        }
+        if (self::levelReached($kind, $before, $level, $rebirth, $htid, false)) {
+            return array('ok' => true, 'before' => $before, 'after' => $before,
+                'message' => 'Không có gì thay đổi', 'clamped' => false);
+        }
+        GameWrite::callAdmin($uid, 'setLevel', array($kind, $level, $rebirth));
+        $ok = GameWrite::waitFor(function () use ($uid, $kind, $level, $rebirth, $htid) {
+            return Actions::levelReached($kind, Readers::levels($uid, $kind), $level, $rebirth, $htid, true);
+        });
+        $after = Readers::levels($uid, $kind);
+        if (!$ok) {
+            return self::noResponse($before, $after);
+        }
+        if ($kind === 'partner_hero') {
+            $msg = count($after) . ' đồng đội: cấp ' . $level . ', chuyển sinh ' . $rebirth;
+        } else if ($kind === 'ship_tech') {
+            $msg = count($after['cabins']) . ' phòng thuyền và ' . count($after['sci']) . ' nghiên cứu: cấp ' . $level;
+        } else {
+            $msg = $before['level'] . ' → ' . $level;
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
+            'message' => $def['label'] . ': ' . $msg);
     }
 
     private static function execResource(array $def, $uid, array $params)

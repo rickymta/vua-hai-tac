@@ -33,6 +33,16 @@ class Rpcfw
         self::$booted = true;
     }
 
+    // Lớp VhtAdmin (module rpcfw của trang quản trị): trang quản trị dùng các hàm tính thuần của nó (giới hạn cấp,
+    // giá trị đích). Trong vht-logic lớp nạp qua Classes.def.php đã vá; nơi chưa vá (vht-admin) thì nạp bản trong admin/.
+    public static function vhtAdmin()
+    {
+        self::boot();
+        if (!class_exists('VhtAdmin', true)) {
+            require_once dirname(__FILE__) . '/../rpcfw/module/vhtadmin/VhtAdmin.class.php';
+        }
+    }
+
     public static function autoload($className)
     {
         $key = strtolower($className);

@@ -1,0 +1,536 @@
+<?php
+/**
+ * Task 10: VhtAdmin::addHero / reset / setLevel / addStars và các thao tác hero_add, reset_*, level_*, stars_*.
+ *
+ * Trạng thái để lại trên tài khoản thử uid 20400 (không trả lại được, vì game không có hàm ngược và
+ * không được tạo hàm như vậy):
+ *  - test_hero_add_and_exists: mỗi lần chạy thêm MỘT tướng vào va_user['heroes'] (htid nhỏ nhất trong danh
+ *    mục mà tài khoản chưa có, không phải tướng chính, chưa từng có dòng t_hero). htid được in ra.
+ *  - test_reset_each_kind: các bộ đếm đặt lại giữ giá trị đặt lại (đều có lợi cho người chơi):
+ *    t_smelting.smelt_times = 0; t_treasure.hunt_aviable_num = 9999, gold_refresh_num = 0;
+ *    t_element_sys playtimes/movetimes/refreshtimes = 3/15/5; t_haki bellyTimes/goldTimes = 255/0.
+ * Mọi thứ khác (cấp tinh bàn, sao tầm bảo, sao chế đồ) được trả về đúng giá trị gốc theo cách game đọc. Riêng
+ * va_treasure: nếu ban đầu chưa có khoá red_score (game coi cả hai loại sao là 0, xem TreasureLogic::getInfo) thì sau
+ * test có red_score = 0 và purple_score = 0: giá trị game thấy không đổi, nhưng blob khác byte.
+ * Tướng chính, đồng đội, phòng thuyền/nghiên cứu: chỉ thử "đặt cấp = cấp hiện tại" và phần từ chối, vì setLevel không
+ * trả lại được exp dư / các cấp khác nhau ban đầu.
+ */
+require_once dirname(__FILE__) . '/TestLib.php';
+require_once dirname(__FILE__) . '/../../lib/Config.php';
+require_once dirname(__FILE__) . '/../../lib/Db.php';
+require_once dirname(__FILE__) . '/../../lib/Rpcfw.php';
+require_once dirname(__FILE__) . '/../../lib/Audit.php';
+require_once dirname(__FILE__) . '/../../lib/Players.php';
+require_once dirname(__FILE__) . '/../../lib/GameWrite.php';
+require_once dirname(__FILE__) . '/../../lib/Readers.php';
+require_once dirname(__FILE__) . '/../../lib/Catalog.php';
+require_once dirname(__FILE__) . '/../../lib/Actions.php';
+
+const T_UID = 20400;
+const T_ADMIN = 't_test_vhtmore';
+const T_XML = '/home/pirate/www/_admincp_v4/config/level_up_exp.xml';
+
+function t_act($key, array $params, $uid = T_UID)
+{
+    return Actions::run($uid, $key, $params, T_ADMIN, '127.0.0.1');
+}
+
+function t_pdo_row($sql, array $args)
+{
+    $st = Db::game()->prepare($sql);
+    $st->execute($args);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if ($r === false) {
+        return null;
+    }
+    foreach ($r as $k => $v) {
+        $r[$k] = (int)$v;
+    }
+    return $r;
+}
+
+function t_main_hero_pdo()
+{
+    return t_pdo_row('SELECT hid, htid, level, exp, all_exp, rebirthNum, upgrade_time FROM t_hero WHERE uid = ? AND htid IN (11001,11002,11003,11004,11005,11006)', array(T_UID));
+}
+
+function t_astrolabe_pdo()
+{
+    return t_pdo_row('SELECT ast_lev, all_levlup_exp FROM t_astrolabe_info WHERE uid = ? AND ast_type = 0', array(T_UID));
+}
+
+function t_audit_count($action, $uid = T_UID, $result = null)
+{
+    $sql = 'SELECT COUNT(*) FROM admin_log WHERE admin_username = ? AND action = ? AND target_uid = ?';
+    $args = array(T_ADMIN, $action, (int)$uid);
+    if ($result !== null) {
+        $sql .= ' AND result = ?';
+        $args[] = $result;
+    }
+    $st = Db::admin()->prepare($sql);
+    $st->execute($args);
+    return (int)$st->fetchColumn();
+}
+
+// Thao tác bị từ chối ngay ở Actions: ok=false, đúng message, không chờ lcserver, một dòng nhật ký 'error'.
+function t_refused($key, array $params, $msg, $uid = T_UID)
+{
+    $n = t_audit_count($key, $uid, 'error');
+    $t0 = microtime(true);
+    $r = t_act($key, $params, $uid);
+    t_assert_eq(false, $r['ok'], $key . ' ' . json_encode($params) . ' bị từ chối');
+    t_assert_eq($msg, $r['message'], $key . ' message');
+    t_assert_true(microtime(true) - $t0 < 1.0, $key . ' không gọi lcserver');
+    t_assert_eq($n + 1, t_audit_count($key, $uid, 'error'), $key . ' nhật ký result=error');
+    return $r;
+}
+
+// Tổng kinh nghiệm để tướng chính vừa đạt cấp $level theo bảng kinh nghiệm game dùng lúc chạy (btstore EXP_TBL của
+// CREATURES[htid].expId, cùng bảng MasterHeroObj::fixLevel dùng): tổng lv_2..lv_<level>, như addMainHero1Level.
+function t_game_all_exp($level, $htid = 11002)
+{
+    Rpcfw::boot();
+    $sum = 0;
+    foreach (btstore_get()->EXP_TBL[btstore_get()->CREATURES[$htid][CreatureInfoKey::expId]] as $lv => $exp) {
+        if ($lv >= 2 && $lv <= $level) {
+            $sum += (int)$exp;
+        }
+    }
+    return $sum;
+}
+
+// Cùng tổng nhưng theo bảng id 2 của level_up_exp.xml trong trang quản trị cũ (hàm cũ đọc file này).
+function t_xml_all_exp($level)
+{
+    $xml = simplexml_load_file(T_XML);
+    foreach ($xml->level_up_exp as $row) {
+        if ((int)$row['id'] === 2) {
+            $sum = 0;
+            for ($i = 2; $i <= $level; $i++) {
+                $sum += (int)$row['lv_' . $i];
+            }
+            return $sum;
+        }
+    }
+    throw new Exception('không thấy bảng id 2 trong level_up_exp.xml');
+}
+
+// Tổng kinh nghiệm tinh bàn chính để đạt cấp $level (cùng cách game tính ở Astrolabe::levelUpMain).
+function t_astrolabe_exp($level)
+{
+    Rpcfw::boot();
+    $sum = 0;
+    $lv = 0;
+    foreach (btstore_get()->ASTROLABE_TRAYMAIN as $stage => $ids) {
+        foreach ($ids as $cid) {
+            if ($lv >= $level) {
+                return $sum;
+            }
+            $lv++;
+            $eid = intval(btstore_get()->ASTROLABE_STARS[intval($cid)]['astExpId']);
+            foreach (btstore_get()->ASTROLABE_EXP[$eid][1] as $exp => $need) {
+                $sum += intval($exp);
+            }
+        }
+    }
+    return $sum;
+}
+
+function t_astrolabe_max()
+{
+    Rpcfw::boot();
+    $n = 0;
+    foreach (btstore_get()->ASTROLABE_TRAYMAIN as $ids) {
+        $n += count($ids);
+    }
+    return $n;
+}
+
+function t_ship_max()
+{
+    Rpcfw::boot();
+    $m = array();
+    foreach (array('CABIN_LV', 'ST_LV') as $t) {
+        $mx = 0;
+        foreach (btstore_get()->$t as $id => $lvs) {
+            foreach ($lvs as $lv => $x) {
+                $mx = max($mx, $lv);
+            }
+        }
+        $m[] = $mx;
+    }
+    return min($m);
+}
+
+function t_vhtadmin()
+{
+    Rpcfw::boot();
+    t_assert_true(class_exists('VhtAdmin'), 'nạp được VhtAdmin');
+    return new VhtAdmin();
+}
+
+function test_definitions()
+{
+    $want = array(
+        'hero_add' => array('hero', 'hero'),
+        'reset_smelting' => array('reset', 'reset'), 'reset_treasure' => array('reset', 'reset'),
+        'reset_element' => array('reset', 'reset'), 'reset_haki' => array('reset', 'reset'),
+        'level_astrolabe' => array('level', 'level'), 'level_ship_tech' => array('level', 'level'),
+        'level_main_hero' => array('level', 'level'), 'level_partner_hero' => array('level', 'level'),
+        'stars_treasure' => array('secondary', 'delta'), 'stars_smelting' => array('secondary', 'delta'),
+    );
+    foreach ($want as $key => $gk) {
+        $d = Actions::find($key);
+        t_assert_true($d !== null, 'có thao tác ' . $key);
+        t_assert_eq(3, $d['route'], 'route 3: ' . $key);
+        t_assert_eq($gk[0], $d['group'], 'group: ' . $key);
+        t_assert_eq($gk[1], $d['kind'], 'kind: ' . $key);
+        t_assert_true(is_string($d['label']) && $d['label'] !== '' && is_string($d['note']), 'nhãn/ghi chú: ' . $key);
+    }
+    Rpcfw::boot();
+    $mainMax = 0;
+    foreach (btstore_get()->EXP_TBL[2] as $lv => $e) {
+        $mainMax = max($mainMax, $lv);
+    }
+    $lim = array('level_main_hero' => array(1, min($mainMax, UserConf::MAX_LEVEL)),
+        'level_astrolabe' => array(0, t_astrolabe_max()),
+        'level_partner_hero' => array(1, HeroConf::MAX_LEVEL),
+        'level_ship_tech' => array(1, t_ship_max()));
+    foreach ($lim as $key => $mm) {
+        $d = Actions::find($key);
+        t_assert_eq($mm[0], $d['min'], 'min cấp: ' . $key);
+        t_assert_eq($mm[1], $d['max'], 'max cấp: ' . $key);
+    }
+    $d = Actions::find('level_partner_hero');
+    t_assert_eq(HeroConf::MAX_REBIRTH_NUM, $d['rebirth_max'], 'rebirth_max đồng đội');
+    foreach (array('stars_treasure', 'stars_smelting') as $key) {
+        $d = Actions::find($key);
+        t_assert_eq(0, $d['min'], 'min: ' . $key);
+        t_assert_eq(2000000000, $d['max'], 'max: ' . $key);
+    }
+}
+
+// Quyết định của controller: switch của PHP 5 so sánh lỏng (0 == 'soul_blue'), nên khoá/kind không phải chuỗi
+// phải bị từ chối trước switch. Gọi thẳng trong tiến trình: nếu thiếu kiểm tra thì addSecondary(0, delta 0)
+// chỉ đọc rồi trả 'ok' (không ghi gì); các hàm còn lại có kiểm tra ngay từ đầu nên không ghi gì.
+function test_non_string_kind_rejected()
+{
+    $o = t_vhtadmin();
+    $calls = array(
+        'addSecondary' => array(T_UID, 0, 0),
+        'reset' => array(T_UID, 0),
+        'setLevel' => array(T_UID, 0, 1, 0),
+        'addStars' => array(T_UID, 0, 0),
+    );
+    foreach ($calls as $m => $args) {
+        t_assert_true(method_exists($o, $m), 'VhtAdmin có hàm ' . $m);
+        try {
+            $ret = call_user_func_array(array($o, $m), $args);
+            $msg = 'không ném (trả ' . var_export($ret, true) . ')';
+        } catch (Exception $e) {
+            $msg = $e->getMessage();
+        }
+        t_assert_eq('fake', $msg, $m . ' với khoá kiểu int ném fake');
+    }
+}
+
+function t_pick_new_htid()
+{
+    $owned = Readers::heroes(T_UID);
+    $st = Db::game()->prepare('SELECT DISTINCT htid FROM t_hero WHERE uid = ?');
+    $st->execute(array(T_UID));
+    $rows = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $all = array();
+    foreach (Catalog::heroes() as $h) {
+        $all[] = (int)$h['htid'];
+    }
+    sort($all);
+    foreach ($all as $htid) {
+        if (!isset(UserConf::$MASTER_HEROES[$htid]) && !in_array($htid, $owned, true) && !in_array($htid, $rows, true)
+            && isset(btstore_get()->CREATURES[$htid])) {
+            return $htid;
+        }
+    }
+    throw new Exception('không tìm được htid chưa có');
+}
+
+function test_hero_add_and_exists()
+{
+    Rpcfw::boot();
+    t_refused('hero_add', array('htid' => 11001), 'Không thể thêm tướng chính');
+    t_refused('hero_add', array('htid' => 999999), 'Tướng không có trong danh mục');
+    t_refused('hero_add', array('htid' => 'abc'), 'Mã tướng phải là số nguyên');
+    $before = Readers::heroes(T_UID);
+    $htid = t_pick_new_htid();
+    echo "  (thêm tướng htid $htid vào uid " . T_UID . ", để lại trên tài khoản thử)\n";
+    $r = t_act('hero_add', array('htid' => $htid));
+    t_assert_true($r['ok'], 'hero_add ok: ' . $r['message']);
+    $after = Readers::heroes(T_UID);
+    t_assert_true(in_array($htid, $after, true), 'va_user heroes có htid ' . $htid);
+    t_assert_eq(count($before) + 1, count($after), 'thêm đúng một tướng');
+    t_assert_eq(array_values($before), array_slice($after, 0, count($before)), 'các tướng cũ giữ nguyên');
+    t_assert_eq(count($before), $r['before'], 'before = số tướng');
+    t_assert_eq(count($after), $r['after'], 'after = số tướng');
+    $r = t_refused('hero_add', array('htid' => $htid), 'Người chơi đã có tướng này');
+    t_assert_eq($after, Readers::heroes(T_UID), 'lần hai không đổi gì');
+}
+
+function t_reset_targets()
+{
+    return array(
+        'smelting' => array('smelt_times' => 0),
+        'treasure' => array('hunt_aviable_num' => 9999, 'gold_refresh_num' => 0),
+        'element' => array('playtimes' => 3, 'movetimes' => 15, 'refreshtimes' => 5),
+        'haki' => array('bellyTimes' => 255, 'goldTimes' => 0),
+    );
+}
+
+function t_reset_pdo($kind)
+{
+    $tables = array('smelting' => 't_smelting', 'treasure' => 't_treasure', 'element' => 't_element_sys', 'haki' => 't_haki');
+    $t = t_reset_targets();
+    return t_pdo_row('SELECT ' . implode(', ', array_keys($t[$kind])) . ' FROM ' . $tables[$kind] . ' WHERE uid = ?', array(T_UID));
+}
+
+function test_reset_each_kind()
+{
+    foreach (t_reset_targets() as $kind => $target) {
+        $before = t_reset_pdo($kind);
+        t_assert_true($before !== null, 'uid ' . T_UID . ' đã mở ' . $kind);
+        $r = Readers::resets(T_UID);
+        t_assert_eq($before, $r[$kind], 'Readers khớp PDO trước: ' . $kind);
+        $r = t_act('reset_' . $kind, array());
+        t_assert_true($r['ok'], 'reset_' . $kind . ' ok: ' . $r['message']);
+        t_assert_eq($before, $r['before'], 'before: ' . $kind);
+        t_assert_eq($target, $r['after'], 'after: ' . $kind);
+        t_assert_eq($target, t_reset_pdo($kind), 'PDO = giá trị đặt lại: ' . $kind);
+        echo "  (reset_$kind: " . json_encode($before) . ' -> ' . json_encode($target) . ", để lại)\n";
+    }
+}
+
+function test_level_main_hero()
+{
+    Rpcfw::boot();
+    $orig = t_main_hero_pdo();
+    t_assert_true($orig !== null, 'có tướng chính');
+    $r = Readers::levels(T_UID, 'main_hero');
+    t_assert_eq(array('level' => $orig['level'], 'exp' => $orig['exp'], 'all_exp' => $orig['all_exp']), $r, 'Readers khớp PDO');
+    $d = Actions::find('level_main_hero');
+    $n = t_audit_count('level_main_hero');
+    $t0 = microtime(true);
+    $r = t_act('level_main_hero', array('level' => $orig['level']));
+    t_assert_true($r['ok'], 'đặt cấp = cấp gốc ok: ' . $r['message']);
+    t_assert_eq('Không có gì thay đổi', $r['message'], 'không đổi');
+    t_assert_true(microtime(true) - $t0 < 1.0, 'không gọi lcserver');
+    t_assert_eq($n + 1, t_audit_count('level_main_hero'), 'một dòng nhật ký');
+    t_assert_eq($orig, t_main_hero_pdo(), 't_hero tướng chính không đổi');
+    $msg = 'Cấp phải từ ' . $d['min'] . ' đến ' . $d['max'];
+    t_refused('level_main_hero', array('level' => $d['max'] + 1), $msg);
+    t_refused('level_main_hero', array('level' => 0), $msg);
+    t_refused('level_main_hero', array('level' => 'abc'), 'Cấp phải là số nguyên');
+    t_assert_eq($orig, t_main_hero_pdo(), 't_hero tướng chính vẫn không đổi');
+    // Gọi thẳng VhtAdmin trong lcserver với cấp hiện tại: chạy phần đọc t_hero / kiểm giới hạn phía game, không ghi gì.
+    GameWrite::callAdmin(T_UID, 'setLevel', array('main_hero', $orig['level'], 0));
+    usleep(1500000);
+    t_assert_eq($orig, t_main_hero_pdo(), 't_hero không đổi sau lời gọi thẳng cùng cấp');
+    // Đặt cấp gốc+1 rồi trả về chỉ khi trả lại được đúng exp/all_exp gốc (như setLevel tính: exp 0, all_exp theo bảng).
+    $exact = $orig['level'] < $d['max'] && $orig['exp'] === 0 && $orig['all_exp'] === t_game_all_exp($orig['level'], $orig['htid']);
+    if (!$exact) {
+        echo '  (bỏ qua cấp gốc+1: tướng chính đang cấp ' . $orig['level'] . ' (tối đa ' . $d['max'] . '), exp ' . $orig['exp']
+            . ', all_exp ' . $orig['all_exp'] . '; setLevel đặt exp 0 và all_exp theo bảng nên không trả lại đúng giá trị gốc được)' . "\n";
+        return;
+    }
+    t_finally(function () use ($orig) {
+        $up = $orig['level'] + 1;
+        $r = t_act('level_main_hero', array('level' => $up));
+        t_assert_true($r['ok'], 'cấp gốc+1 ok: ' . $r['message']);
+        $h = t_main_hero_pdo();
+        t_assert_eq(array($up, 0, t_game_all_exp($up, $orig['htid'])), array($h['level'], $h['exp'], $h['all_exp']), 't_hero cấp gốc+1');
+        $r = t_act('level_main_hero', array('level' => $orig['level']));
+        t_assert_true($r['ok'], 'trả về cấp gốc ok: ' . $r['message']);
+    }, function () use ($orig) {
+        $h = t_main_hero_pdo();
+        if ($h['level'] !== $orig['level']) {
+            GameWrite::callAdmin(T_UID, 'setLevel', array('main_hero', $orig['level'], 0));
+            GameWrite::waitFor(function () use ($orig) {
+                $h = t_main_hero_pdo();
+                return $h['level'] === $orig['level'];
+            }, 8.0);
+        }
+        $h = t_main_hero_pdo();
+        t_assert_eq(array($orig['level'], $orig['exp'], $orig['all_exp']), array($h['level'], $h['exp'], $h['all_exp']), 'tướng chính về đúng gốc');
+    });
+}
+
+// all_exp setLevel tính cho tướng chính theo bảng kinh nghiệm game dùng lúc chạy, và khớp cách game sửa cấp lúc đăng
+// nhập (MasterHeroObj::fixLevel): từ all_exp đó fixLevel ra đúng cấp, exp 0, không bị "level degrade".
+// Ghi chú: bảng id 2 của level_up_exp.xml trong trang cũ KHÁC bảng game dùng (tổng tới cấp 200 vượt cả giới hạn
+// int unsigned của cột all_exp), nên không dùng file đó; test in ra độ lệch để báo cáo.
+function test_main_hero_exp_table()
+{
+    t_vhtadmin();
+    foreach (array(1, 2, 3, 50, 199, 200) as $lv) {
+        t_assert_eq(t_game_all_exp($lv), VhtAdmin::mainHeroAllExp(11002, $lv), 'all_exp cấp ' . $lv);
+        $all = VhtAdmin::mainHeroAllExp(11002, $lv);
+        $level = 1;
+        $exp = $all;
+        foreach (btstore_get()->EXP_TBL[2] as $cfgLevel => $cfgExp) {
+            $all -= $cfgExp;
+            if ($all < 0) {
+                break;
+            }
+            $level = $cfgLevel;
+            $exp = $all;
+        }
+        t_assert_eq(array($lv, 0), array($level, $exp), 'fixLevel ra cấp ' . $lv);
+    }
+    t_assert_eq(200, VhtAdmin::mainHeroMaxLevel(11002), 'cấp tối đa tướng chính theo bảng');
+    echo '  (level_up_exp.xml id 2 của trang cũ: all_exp cấp 200 = ' . t_xml_all_exp(200) . '; bảng game: '
+        . t_game_all_exp(200) . '; giới hạn cột all_exp 4294967295)' . "
+";
+}
+
+function test_level_astrolabe()
+{
+    $orig = t_astrolabe_pdo();
+    t_assert_true($orig !== null, 'có tinh bàn chính');
+    t_assert_eq(array('level' => $orig['ast_lev'], 'all_levlup_exp' => $orig['all_levlup_exp']),
+        Readers::levels(T_UID, 'astrolabe'), 'Readers khớp PDO');
+    $max = t_astrolabe_max();
+    t_refused('level_astrolabe', array('level' => $max + 1), 'Cấp phải từ 0 đến ' . $max);
+    t_refused('level_astrolabe', array('level' => -1), 'Cấp phải từ 0 đến ' . $max);
+    $r = t_act('level_astrolabe', array('level' => $orig['ast_lev']));
+    t_assert_true($r['ok'] && $r['message'] === 'Không có gì thay đổi', 'đặt cấp = cấp gốc: ' . $r['message']);
+    if ($orig['all_levlup_exp'] !== t_astrolabe_exp($orig['ast_lev'])) {
+        echo '  (bỏ qua đổi cấp tinh bàn: all_levlup_exp gốc ' . $orig['all_levlup_exp'] . ' khác giá trị tính theo bảng)' . "\n";
+        return;
+    }
+    $other = $orig['ast_lev'] > 0 ? $orig['ast_lev'] - 1 : 1;
+    t_finally(function () use ($orig, $other) {
+        $r = t_act('level_astrolabe', array('level' => $other));
+        t_assert_true($r['ok'], 'đặt cấp ' . $other . ' ok: ' . $r['message']);
+        t_assert_eq(array('ast_lev' => $other, 'all_levlup_exp' => t_astrolabe_exp($other)), t_astrolabe_pdo(), 'PDO sau khi đổi');
+        t_assert_eq(array('level' => $other, 'all_levlup_exp' => t_astrolabe_exp($other)), $r['after'], 'after');
+        $r = t_act('level_astrolabe', array('level' => $orig['ast_lev']));
+        t_assert_true($r['ok'], 'trả về cấp gốc ok: ' . $r['message']);
+    }, function () use ($orig) {
+        if (t_astrolabe_pdo() !== $orig) {
+            GameWrite::callAdmin(T_UID, 'setLevel', array('astrolabe', $orig['ast_lev'], 0));
+            GameWrite::waitFor(function () use ($orig) {
+                return t_astrolabe_pdo() === $orig;
+            }, 8.0);
+        }
+        t_assert_eq($orig, t_astrolabe_pdo(), 'tinh bàn về đúng gốc');
+    });
+}
+
+// Đồng đội và phòng thuyền/nghiên cứu: một lần đặt ghi cùng một cấp cho mọi đồng đội / mọi phòng và mọi nghiên cứu,
+// nên không trả lại được các cấp khác nhau ban đầu. Chỉ thử phần từ chối (không gọi lcserver, không ghi gì).
+function test_level_partner_and_ship_refused()
+{
+    $main = t_main_hero_pdo();
+    $st = Db::game()->prepare('SELECT hid, level, rebirthNum, exp FROM t_hero WHERE uid = ? ORDER BY hid');
+    $st->execute(array(T_UID));
+    $heroes = $st->fetchAll(PDO::FETCH_ASSOC);
+    $cap = min($main['level'], HeroConf::MAX_LEVEL);
+    t_refused('level_partner_hero', array('level' => $cap + 1), 'Cấp phải từ 1 đến ' . $cap);
+    t_refused('level_partner_hero', array('level' => 0), 'Cấp phải từ 1 đến ' . $cap);
+    t_refused('level_partner_hero', array('level' => 50, 'rebirth' => HeroConf::MAX_REBIRTH_NUM + 1),
+        'Số lần chuyển sinh phải từ 0 đến ' . HeroConf::MAX_REBIRTH_NUM);
+    t_refused('level_partner_hero', array('level' => 50, 'rebirth' => 'x'), 'Số lần chuyển sinh phải là số nguyên');
+    $shipCap = min($main['level'], t_ship_max());
+    t_refused('level_ship_tech', array('level' => $shipCap + 1), 'Cấp phải từ 1 đến ' . $shipCap);
+    t_refused('level_ship_tech', array('level' => 0), 'Cấp phải từ 1 đến ' . $shipCap);
+    $st->execute(array(T_UID));
+    t_assert_eq($heroes, $st->fetchAll(PDO::FETCH_ASSOC), 't_hero không đổi');
+    $r = Readers::levels(T_UID, 'ship_tech');
+    t_assert_true(is_array($r['cabins']) && count($r['cabins']) > 0 && is_array($r['sci']), 'Readers đọc được phòng thuyền/nghiên cứu');
+    $r = Readers::levels(T_UID, 'partner_hero');
+    t_assert_eq(count($heroes) - 1, count($r), 'Readers đọc mọi đồng đội (trừ tướng chính)');
+}
+
+// Phần tính toán của setLevel đồng đội (hàm thuần, không ghi): bỏ tướng chính, bỏ tướng đã đúng cấp và chuyển sinh,
+// tướng đổi cấp thì exp về 0.
+function test_partner_changes_plan()
+{
+    t_vhtadmin();
+    $rows = array(
+        array('hid' => 1, 'htid' => 11002, 'level' => 10, 'rebirthNum' => 0, 'exp' => 5),
+        array('hid' => 2, 'htid' => 30017, 'level' => 50, 'rebirthNum' => 1, 'exp' => 0),
+        array('hid' => 3, 'htid' => 30036, 'level' => 40, 'rebirthNum' => 1, 'exp' => 77),
+        array('hid' => 4, 'htid' => 30036, 'level' => 50, 'rebirthNum' => 2, 'exp' => 9),
+    );
+    $c = VhtAdmin::partnerChanges($rows, 50, 1, 1234);
+    t_assert_eq(array(3, 4), array_keys($c), 'chỉ tướng cần đổi');
+    t_assert_eq(array('level' => 50, 'rebirthNum' => 1, 'exp' => 0, 'upgrade_time' => 1234), $c[3], 'đổi cấp: exp về 0');
+    t_assert_eq(array('rebirthNum' => 1), $c[4], 'chỉ đổi chuyển sinh: giữ exp');
+    t_assert_eq(3, VhtAdmin::defaultRebirth(60), 'chuyển sinh mặc định như hàm cũ: floor((60-45)/5)');
+    t_assert_eq(0, VhtAdmin::defaultRebirth(30), 'chuyển sinh mặc định không âm');
+    t_assert_eq(HeroConf::MAX_REBIRTH_NUM, VhtAdmin::defaultRebirth(200), 'chuyển sinh mặc định không vượt tối đa');
+}
+
+function t_stars_pdo_free_restore($kind, $orig)
+{
+    $cur = Readers::stars(T_UID);
+    if ($cur[$kind] !== $orig) {
+        // Cùng một lượng cho đỏ và tím: chỉ trả lại được nếu hai bên lệch như nhau.
+        $d = $orig['red'] - $cur[$kind]['red'];
+        GameWrite::callAdmin(T_UID, 'addStars', array($kind, $d));
+        GameWrite::waitFor(function () use ($kind, $orig) {
+            $s = Readers::stars(T_UID);
+            return $s[$kind] === $orig;
+        }, 8.0);
+    }
+    $cur = Readers::stars(T_UID);
+    t_assert_eq($orig, $cur[$kind], 'sao ' . $kind . ' về đúng gốc');
+}
+
+function test_stars_treasure_and_smelting()
+{
+    $orig = Readers::stars(T_UID);
+    foreach (array('treasure', 'smelting') as $kind) {
+        $o = $orig[$kind];
+        t_assert_true(is_array($o), 'uid ' . T_UID . ' đã mở ' . $kind);
+        t_finally(function () use ($kind, $o) {
+            $r = t_act('stars_' . $kind, array('value' => 1));
+            t_assert_true($r['ok'], 'stars_' . $kind . ' +1 ok: ' . $r['message']);
+            $want = array('red' => $o['red'] + 1, 'purple' => $o['purple'] + 1);
+            t_assert_eq($o, $r['before'], 'before ' . $kind);
+            t_assert_eq($want, $r['after'], 'after +1 ' . $kind);
+            $s = Readers::stars(T_UID);
+            t_assert_eq($want, $s[$kind], 'Readers sau +1 ' . $kind);
+            $r = t_act('stars_' . $kind, array('value' => -1));
+            t_assert_true($r['ok'], 'stars_' . $kind . ' -1 ok: ' . $r['message']);
+            t_assert_eq($o, $r['after'], 'after -1 ' . $kind);
+        }, function () use ($kind, $o) {
+            t_stars_pdo_free_restore($kind, $o);
+        });
+    }
+    $r = t_act('stars_treasure', array('value' => 0));
+    t_assert_true($r['ok'] && $r['message'] === 'Không có gì thay đổi', 'delta 0: ' . $r['message']);
+    t_refused('stars_treasure', array('value' => 'x'), 'Số lượng phải là số nguyên');
+    t_assert_eq($orig, Readers::stars(T_UID), 'sao về đúng gốc');
+}
+
+function test_not_open_treasure()
+{
+    $uid = (int)Db::game()->query('SELECT uid FROM t_user WHERE dtime = ' . Players::DTIME_NOT_DEL
+        . ' AND uid NOT IN (SELECT uid FROM t_treasure) LIMIT 1')->fetchColumn();
+    t_assert_true($uid > 0, 'có uid chưa mở tầm bảo');
+    t_refused('stars_treasure', array('value' => 5), 'Người chơi chưa mở tính năng này', $uid);
+    t_refused('reset_treasure', array(), 'Người chơi chưa mở tính năng này', $uid);
+    usleep(1500000);
+    $st = Db::game()->prepare('SELECT COUNT(*) FROM t_treasure WHERE uid = ?');
+    $st->execute(array($uid));
+    t_assert_eq(0, (int)$st->fetchColumn(), 'không tạo dòng t_treasure');
+}
+
+function t_cleanup_audit()
+{
+    Db::admin()->prepare('DELETE FROM admin_log WHERE admin_username = ?')->execute(array(T_ADMIN));
+}
+
+register_shutdown_function('t_cleanup_audit');
+t_run(array('test_definitions', 'test_non_string_kind_rejected', 'test_main_hero_exp_table', 'test_partner_changes_plan',
+    'test_hero_add_and_exists', 'test_reset_each_kind', 'test_level_main_hero', 'test_level_astrolabe',
+    'test_level_partner_and_ship_refused', 'test_stars_treasure_and_smelting', 'test_not_open_treasure'));

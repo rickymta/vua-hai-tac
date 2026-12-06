@@ -54,6 +54,13 @@ case "$body" in *'"code":"unprocessable"'*) echo "PASS message 422";; *) echo "F
 http POST /api/action.php '{"uid":20400,"action":"belly","value":1.5}' >/dev/null
 assert_eq 422 "$HTTP_STATUS" "value số thực" || FAIL=1
 
+http POST /api/action.php '{"uid":20400,"action":"level_main_hero","level":"abc"}' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "cấp không phải số nguyên" || FAIL=1
+http POST /api/action.php '{"uid":20400,"action":"level_partner_hero","level":50,"rebirth":1.5}' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "chuyển sinh không phải số nguyên" || FAIL=1
+http POST /api/action.php '{"uid":20400,"action":"hero_add","htid":"x"}' >/dev/null
+assert_eq 422 "$HTTP_STATUS" "mã tướng không phải số nguyên" || FAIL=1
+
 http POST /api/action.php '{"uid":999999999,"action":"belly","value":1}' >/dev/null
 assert_eq 404 "$HTTP_STATUS" "uid không tồn tại" || FAIL=1
 http POST /api/action.php '{"uid":20400,"action":"khong_co","value":1}' >/dev/null
