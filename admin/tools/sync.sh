@@ -9,5 +9,6 @@ for c in vht-logic vht-admin; do
   fi
   docker exec "$c" rm -rf /home/pirate/admin || exit 1
   docker cp "$DIR" "$c:/home/pirate/admin" || exit 1
+  docker exec "$c" mkdir -p /home/pirate/admin/log || exit 1
   docker exec "$c" chown -R 500:500 /home/pirate/admin || exit 1
 done

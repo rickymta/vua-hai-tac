@@ -3,6 +3,7 @@
 BASE_URL="http://127.0.0.1:${VHT_ADMIN_PORT:-8080}"
 COOKIE_JAR="${COOKIE_JAR:-/tmp/vht-admin-test.cookies}"
 HTTP_STATUS=""
+NL=$'\n'
 
 assert_eq() {
   if [ "$1" == "$2" ]; then
@@ -19,7 +20,7 @@ http() {
   local args=(-s -m 20 -X "$method" -b "$COOKIE_JAR" -c "$COOKIE_JAR" -w $'\n%{http_code}')
   if [ -n "$CSRF" ]; then args+=(-H "X-CSRF-Token: $CSRF"); fi
   if [ -n "$body" ]; then args+=(-H 'Content-Type: application/json' --data "$body"); fi
-  out="$(curl "${args[@]}" "$BASE_URL$path")"
+  out="$(curl "${args[@]}" "$BASE_URL$path")" || out="${NL}000"
   HTTP_STATUS="${out##*$'\n'}"
   printf '%s' "${out%$'\n'*}"
 }

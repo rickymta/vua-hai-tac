@@ -1,7 +1,7 @@
-# VHT as 6 services. Build and start from the project root:
+# VHT as 7 services. Build and start from the project root:
 #     docker compose -f docker/docker-compose.split.yml up -d --build
-# Then open http://localhost/ . Only "web" is published; the rest is reachable on the
-# internal network only. Do not run it at the same time as docker-compose.yml (same ports).
+# Then open http://localhost/ . Only "web" (and "admin", on 127.0.0.1 only) is published; the
+# rest is reachable on the internal network only. Do not run it at the same time as docker-compose.yml (same ports).
 #
 # The old game servers are configured with IP addresses, so every service has a fixed one
 # (baked into the image at build time from VHT_NET, see docker/patch-for-split.sh).
@@ -105,6 +105,23 @@ services:
       - "8003:8003"
     depends_on:
       logic: { condition: service_healthy }
+
+  # Admin dashboard: nginx on :8080, bound to the host's loopback only. Its PHP runs in
+  # "logic" (php-fpm pool [admin] :5556, which only accepts this container's address).
+  admin:
+    <<: *vht
+    container_name: vht-admin
+    command: ["admin"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.16" }
+    ports:
+      - "127.0.0.1:${VHT_ADMIN_PORT:-8080}:8080"
+    depends_on:
+      logic: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      retries: 20
 
 networks:
   vht:

@@ -1,14 +1,15 @@
 #!/bin/sh
-# Build-time changes for the 6-service layout (docker/docker-compose.split.yml), applied
+# Build-time changes for the 7-service layout (docker/docker-compose.split.yml), applied
 # on top of "patch-for-docker.sh common". Every edited file keeps a *.orig copy next to it.
 #
 # The old C++ servers are configured with IP addresses (listen addresses, allowed client
 # ranges), so every service has a fixed address on the compose network VHT_NET.0/24:
 #   .10 db (MySQL)  .11 cache (memcached)  .12 dataproxy  .13 battle
 #   .14 logic (lcserver + php-fpm + phpproxy)  .15 web (nginx + Ruffle + WebSocket bridge)
+#   .16 admin (nginx :8080 for the admin dashboard; its PHP runs in logic, php-fpm pool [admin] :5556)
 set -eu
 N=${VHT_NET:-172.30.0}
-DB=$N.10; CACHE=$N.11; DATA=$N.12; BATTLE=$N.13; LOGIC=$N.14; WEB=$N.15
+DB=$N.10; CACHE=$N.11; DATA=$N.12; BATTLE=$N.13; LOGIC=$N.14; WEB=$N.15; ADMIN=$N.16
 P=/home/pirate
 cd "$P"
 
@@ -23,6 +24,7 @@ DATA=$DATA
 BATTLE=$BATTLE
 LOGIC=$LOGIC
 WEB=$WEB
+ADMIN=$ADMIN
 EOF
 
 # 1. lcserver (logic): players connect to the logic container. The private listener stays on
@@ -96,6 +98,22 @@ grep -q "http://$WEB:10001/" "$f"
 f=programs/nginx/conf/nginx.conf; keep "$f"
 sed -i "s#fastcgi_pass   127\.0\.0\.1:5555;#fastcgi_pass   $LOGIC:5555;#" "$f"
 ! grep -q 'fastcgi_pass *127\.0\.0\.1' "$f"
+
+# 6. admin dashboard (service "admin"): a second nginx on :8080 serving /home/pirate/admin/public;
+#    /api/*.php runs in logic under its own php-fpm pool [admin] (:5556, only $ADMIN may connect).
+[ -f admin/conf/fpm-admin.conf ] && [ -f admin/conf/nginx-admin.conf ]
+f=programs/php/etc/php-fpm.conf; keep "$f"
+sed "s#__ADMIN_IP__#$ADMIN#g" admin/conf/fpm-admin.conf >> "$f"
+grep -q "^listen.allowed_clients = $ADMIN\$" "$f"
+f=programs/nginx/conf/admin.conf
+sed "s#__LOGIC_IP__#$LOGIC#g" admin/conf/nginx-admin.conf > "$f"
+grep -q "fastcgi_pass   $LOGIC:5556;" "$f"
+# The game portal (port 80) must not serve the old admin panel of the game.
+f=programs/nginx/conf/nginx.conf
+sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
+grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
+mkdir -p admin/log
+chown -R 500:500 admin programs/nginx/conf/admin.conf
 
 chown 500:500 lcserver/conf/game20002.xml dataproxy/conf/config.xml phpproxy/conf/module.xml \
     www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \

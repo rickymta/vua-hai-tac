@@ -1,7 +1,7 @@
 #!/bin/sh
-# Entry point of the 6-service layout (docker/docker-compose.split.yml): runs one part of
+# Entry point of the 7-service layout (docker/docker-compose.split.yml): runs one part of
 # the VHT stack in the foreground. Addresses come from /etc/vht-split.env (patch-for-split.sh).
-#   db | cache | dataproxy | battle | logic | web
+#   db | cache | dataproxy | battle | logic | web | admin
 set -u
 P=/home/pirate
 . /etc/vht-split.env
@@ -67,8 +67,13 @@ web)
     log "nginx :80 (portal + Ruffle page), :10001 (API); PHP -> $LOGIC:5555"
     exec $P/programs/nginx/sbin/nginx -c $P/programs/nginx/conf/nginx.conf -g 'daemon off;'
     ;;
+admin)
+    log "nginx :8080 (admin dashboard); PHP -> $LOGIC:5556"
+    mkdir -p $P/admin/log
+    exec $P/programs/nginx/sbin/nginx -c $P/programs/nginx/conf/admin.conf -g 'daemon off;'
+    ;;
 *)
-    echo "usage: $0 db|cache|dataproxy|battle|logic|web" >&2
+    echo "usage: $0 db|cache|dataproxy|battle|logic|web|admin" >&2
     exit 2
     ;;
 esac
