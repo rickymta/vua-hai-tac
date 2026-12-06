@@ -2,6 +2,7 @@
 # tools are large third-party material and stay untracked.
 /*
 !/.gitignore
+!/.gitattributes
 !/admin/
 !/docker/
 !/docs/
