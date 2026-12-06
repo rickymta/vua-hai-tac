@@ -31,6 +31,11 @@ if grep -nE 'innerHTML|outerHTML|insertAdjacentHTML|document\.write| on[a-z]+=' 
   echo "FAIL app.js/index.html dùng innerHTML hoặc inline handler"; FAIL=1
 else echo "PASS không dùng innerHTML/inline handler"; fi
 
+# kết quả "chưa xác nhận" hiện màu cảnh báo; ô "Cho phép hạ cấp"; thao tác tạm khoá; "Chưa mở"
+for pat in 'res.unconfirmed' 'alert-warning' 'Cho phép hạ cấp' 'disabled_reason' 'Chưa mở' 'Chưa xác nhận'; do
+  if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
+done
+
 # cú pháp JS
 if command -v node >/dev/null 2>&1; then
   if node --check "$(cygpath -m "$PUB/app.js" 2>/dev/null || echo "$PUB/app.js")"; then echo "PASS app.js đúng cú pháp"; else echo "FAIL app.js lỗi cú pháp"; FAIL=1; fi

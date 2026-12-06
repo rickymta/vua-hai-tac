@@ -14,5 +14,7 @@ for c in vht-logic vht-admin; do
   if [ "$c" = vht-logic ]; then
     # Module vhtadmin vào rpcfw của game (chạy nhiều lần được, giữ *.orig).
     docker exec "$c" sh /home/pirate/admin/tools/patch-rpcfw.sh || exit 1
+    # admin/data/*.json bị gitignore nên bản chép từ máy có thể thiếu: sinh lại danh mục để trang chi tiết không hỏng.
+    docker exec -u pirate "$c" python /home/pirate/admin/tools/build_catalog.py || exit 1
   fi
 done

@@ -39,7 +39,7 @@ call POST /api/login.php "{\"username\":\"$USER_T\",\"password\":\"$PW\"}"
 CSRF="$(jget csrf "$BODY")"
 if [ -z "$CSRF" ]; then echo "FAIL không lấy được csrf"; exit 1; fi
 
-call GET /api/actions.php; body="$BODY"
+call GET /api/actions.php; body="$BODY"; ACTIONS_BODY="$BODY"
 assert_eq 200 "$HTTP_STATUS" "GET actions" || FAIL=1
 case "$body" in *'"key":"belly"'*) echo "PASS actions có belly";; *) echo "FAIL actions có belly ($body)"; FAIL=1;; esac
 
@@ -54,8 +54,23 @@ case "$body" in *'"code":"unprocessable"'*) echo "PASS message 422";; *) echo "F
 http POST /api/action.php '{"uid":20400,"action":"belly","value":1.5}' >/dev/null
 assert_eq 422 "$HTTP_STATUS" "value số thực" || FAIL=1
 
-http POST /api/action.php '{"uid":20400,"action":"level_main_hero","level":"abc"}' >/dev/null
+http POST /api/action.php '{"uid":20400,"action":"level_astrolabe","level":"abc"}' >/dev/null
 assert_eq 422 "$HTTP_STATUS" "cấp không phải số nguyên" || FAIL=1
+
+# Ba thao tác cấp tạm khoá: danh sách có disabled + lý do; gọi thì bị từ chối (200, ok=false, đúng lý do).
+case "$(echo "$ACTIONS_BODY" | grep -o '"key":"level_main_hero"[^}]*')" in
+  *'"disabled":true'*'"disabled_reason":"T'*) echo "PASS actions: level_main_hero tạm khoá";;
+  *) echo "FAIL actions: level_main_hero tạm khoá"; FAIL=1;;
+esac
+case "$(echo "$ACTIONS_BODY" | grep -o '"key":"level_astrolabe"[^}]*')" in
+  *'"disabled":true'*) echo "FAIL actions: level_astrolabe không được khoá"; FAIL=1;;
+  *) echo "PASS actions: level_astrolabe không bị khoá";;
+esac
+for k in level_main_hero level_partner_hero level_ship_tech; do
+  call POST /api/action.php "{\"uid\":20400,\"action\":\"$k\",\"level\":50}"; b="$BODY"
+  assert_eq 200 "$HTTP_STATUS" "$k tạm khoá: HTTP 200" || FAIL=1
+  case "$b" in *'"ok":false'*'"message":"T'*) echo "PASS $k bị từ chối";; *) echo "FAIL $k bị từ chối ($b)"; FAIL=1;; esac
+done
 http POST /api/action.php '{"uid":20400,"action":"level_partner_hero","level":50,"rebirth":1.5}' >/dev/null
 assert_eq 422 "$HTTP_STATUS" "chuyển sinh không phải số nguyên" || FAIL=1
 http POST /api/action.php '{"uid":20400,"action":"hero_add","htid":"x"}' >/dev/null
@@ -69,5 +84,6 @@ assert_eq 400 "$HTTP_STATUS" "action không có" || FAIL=1
 call POST /api/action.php '{"uid":20400,"action":"belly","value":0}'; body="$BODY"
 assert_eq 200 "$HTTP_STATUS" "value 0 hợp lệ" || FAIL=1
 case "$body" in *'"ok":true'*) echo "PASS value 0 ok";; *) echo "FAIL value 0 ($body)"; FAIL=1;; esac
+case "$body" in *'"unconfirmed":false'*) echo "PASS kết quả có unconfirmed=false";; *) echo "FAIL kết quả có unconfirmed ($body)"; FAIL=1;; esac
 
 exit $FAIL

@@ -11,6 +11,21 @@ class Actions
 {
     const MAX_ABS = 100000000000;
     const MAX_SECONDARY = 2000000000;
+    const LEVEL_DISABLED_REASON = 'Tạm khoá: chưa kiểm chứng ghi thật trên tài khoản thử';
+    const UNCONFIRMED_MESSAGE = 'Đã gửi lệnh nhưng chưa xác nhận được (người chơi có thể đang dùng tài nguyên này). Đừng bấm lại — hãy tải lại và kiểm tra giá trị.';
+    const REOPEN_NOTE = ' Nếu người chơi đang mở màn hình này trong game, giá trị mới hiện ra khi mở lại màn hình.';
+
+    // Thời gian chờ xác nhận sau khi gửi lệnh ghi (giây).
+    public static $confirmTimeout = 5.0;
+    // CHỈ DÙNG TRONG TEST: hàm gọi ngay sau khi lệnh ghi đã gửi (giả lập lỗi sau khi gửi). Luôn null khi chạy thật.
+    public static $onSent = null;
+
+    // Cấp đặt bằng setLevel đã chạy thật trên tài khoản thử hay chưa: ba loại dưới chưa, nên tạm khoá (code giữ nguyên).
+    private static $disabledLevels = array('main_hero', 'partner_hero', 'ship_tech');
+
+    // Trạng thái của lần run() đang chạy: lệnh ghi đã gửi tới lcserver chưa, và giá trị trước khi gửi.
+    private static $sent = false;
+    private static $sentBefore = null;
 
     // Bảng định nghĩa duy nhất của mọi thao tác (giao diện lấy về để vẽ form).
     public static function all()
@@ -32,7 +47,7 @@ class Actions
         foreach (self::secondaries() as $key => $label) {
             $res[] = array('key' => 'secondary_' . $key, 'group' => 'secondary', 'label' => $label, 'route' => 3,
                 'kind' => 'delta', 'secondary' => $key, 'min' => 0, 'max' => self::MAX_SECONDARY,
-                'note' => 'Nếu người chơi đang mở màn hình này trong game, giá trị mới hiện ra khi mở lại màn hình.');
+                'note' => ltrim(self::REOPEN_NOTE));
         }
         foreach (self::packs() as $key => $p) {
             $res[] = array('key' => $key, 'group' => 'mail', 'label' => $p['label'], 'route' => 2, 'kind' => 'pack',
@@ -41,14 +56,14 @@ class Actions
         foreach (self::starKinds() as $kind => $label) {
             $res[] = array('key' => 'stars_' . $kind, 'group' => 'secondary', 'label' => $label, 'route' => 3,
                 'kind' => 'delta', 'stars' => $kind, 'min' => 0, 'max' => self::MAX_SECONDARY,
-                'note' => 'Cộng/trừ cùng một lượng cho sao đỏ và sao tím; mỗi loại tối đa 2.000.000.000');
+                'note' => 'Cộng/trừ cùng một lượng cho sao đỏ và sao tím; mỗi loại tối đa 2.000.000.000.' . self::REOPEN_NOTE);
         }
         $res[] = array('key' => 'hero_add', 'group' => 'hero', 'label' => 'Thêm đồng đội vào tài khoản', 'route' => 3,
             'kind' => 'hero', 'min' => null, 'max' => null, 'note' => 'Tướng vào quán rượu để người chơi tự chiêu mộ. Không gỡ lại được. '
             . 'Nếu người chơi đang online, có thể phải đăng nhập lại mới thấy.');
         foreach (self::resetKinds() as $kind => $r) {
             $res[] = array('key' => 'reset_' . $kind, 'group' => 'reset', 'label' => $r[0], 'route' => 3,
-                'kind' => 'reset', 'reset' => $kind, 'min' => null, 'max' => null, 'note' => $r[1]);
+                'kind' => 'reset', 'reset' => $kind, 'min' => null, 'max' => null, 'note' => $r[1] . self::REOPEN_NOTE);
         }
         $lim = self::levelLimits();
         foreach (self::levelKinds() as $kind => $l) {
@@ -58,6 +73,10 @@ class Actions
             if ($kind === 'partner_hero') {
                 $d['rebirth_min'] = $lim['rebirth'][0];
                 $d['rebirth_max'] = $lim['rebirth'][1];
+            }
+            if (in_array($kind, self::$disabledLevels, true)) {
+                $d['disabled'] = true;
+                $d['disabled_reason'] = self::LEVEL_DISABLED_REASON;
             }
             $res[] = $d;
         }
@@ -86,17 +105,19 @@ class Actions
     {
         return array(
             'main_hero' => array('Cấp tướng chính',
-                'Đặt cấp tướng chính; kinh nghiệm dư về 0, tổng kinh nghiệm tính theo bảng của game. '
-                . 'Hạ cấp tướng chính không hạ cấp đồng đội và phòng thuyền.'),
+                'Nâng cấp tướng chính; kinh nghiệm dư về 0, tổng kinh nghiệm tính theo bảng của game. '
+                . 'Chỉ hạ khi chọn "Cho phép hạ cấp"; hạ cấp tướng chính không hạ cấp đồng đội và phòng thuyền.'),
             'partner_hero' => array('Cấp và chuyển sinh đồng đội',
                 'Chỉ nâng, không bao giờ hạ: mọi đồng đội (cả tướng ở quán rượu) có cấp hoặc số lần chuyển sinh thấp hơn '
                 . 'thì được nâng lên mức đã chọn; tướng đang cao hơn giữ nguyên. Cấp tối đa bằng cấp tướng chính. '
                 . 'Bỏ trống chuyển sinh thì lấy như trang cũ: (cấp − 45) / 5, làm tròn xuống. '
                 . 'Nâng chuyển sinh thì mở các ô trái ác quỷ của những mốc đã vượt qua.'),
-            'astrolabe' => array('Cấp tinh bàn', 'Đặt cấp tinh bàn chính; tổng kinh nghiệm tính theo bảng của game.'),
+            'astrolabe' => array('Cấp tinh bàn', 'Nâng cấp tinh bàn chính; tổng kinh nghiệm tính theo bảng của game. '
+                . 'Chỉ hạ khi chọn "Cho phép hạ cấp" (hạ cấp không gỡ các thiên phú đã kích hoạt).'),
             'ship_tech' => array('Cấp phòng thuyền và nghiên cứu',
-                'Đặt cùng một cấp cho mọi phòng thuyền và mọi nghiên cứu; tối đa bằng cấp tướng chính. '
-                . 'Phòng hoặc nghiên cứu nào có cấp tối đa riêng thấp hơn thì dừng ở cấp tối đa riêng đó.'),
+                'Nâng mọi phòng thuyền và mọi nghiên cứu lên cùng một cấp; tối đa bằng cấp tướng chính. '
+                . 'Phòng hoặc nghiên cứu nào có cấp tối đa riêng thấp hơn thì dừng ở cấp tối đa riêng đó; '
+                . 'mục đang cao hơn giữ nguyên, trừ khi chọn "Cho phép hạ cấp".'),
         );
     }
 
@@ -193,24 +214,125 @@ class Actions
         return null;
     }
 
+    // Kết quả: ok, unconfirmed (đã gửi lệnh ghi nhưng chưa xác nhận được: KHÔNG phải thất bại, đừng thử lại),
+    // before, after, message, clamped. Mỗi lần chạy ghi đúng một dòng nhật ký (result ok / unconfirmed / error).
     public static function run($uid, $key, array $params, $admin, $ip)
     {
         $uid = (int)$uid;
         $name = null;
-        $res = array('ok' => false, 'before' => null, 'after' => null, 'message' => '', 'clamped' => false);
+        self::$sent = false;
+        self::$sentBefore = null;
         try {
             $res = self::exec($uid, $key, $params, $name);
         } catch (Exception $e) {
             error_log('admin: Actions::run ' . $key . ': ' . $e->getMessage());
-            $res['ok'] = false;
-            $res['message'] = 'Lỗi khi thực hiện thao tác';
+            if (self::$sent) {
+                // Lệnh ghi đã đi: có thể đã được áp dụng. Báo "chưa xác nhận" để không ai bấm lại.
+                $res = self::unconfirmed(self::$sentBefore, null, false, ' (lỗi sau khi gửi: ' . $e->getMessage() . ')');
+            } else {
+                $res = self::fail(null, 'Lỗi khi thực hiện thao tác');
+            }
         }
+        self::$sent = false;
+        $res = array_merge(array('ok' => false, 'unconfirmed' => false, 'before' => null, 'after' => null,
+            'message' => '', 'clamped' => false), $res);
+        $result = $res['ok'] ? 'ok' : ($res['unconfirmed'] ? 'unconfirmed' : 'error');
         Audit::log(array(
             'admin' => $admin, 'ip' => $ip, 'uid' => $uid, 'name' => $name, 'action' => $key,
             'params' => $params, 'before' => $res['before'], 'after' => $res['after'],
-            'result' => $res['ok'] ? 'ok' : 'error', 'message' => $res['message'],
+            'result' => $result, 'message' => $res['message'],
         ));
         return $res;
+    }
+
+    // Số theo kiểu vi-VN (2.000.000.000) cho thông báo.
+    public static function num($n)
+    {
+        return number_format((float)$n, 0, ',', '.');
+    }
+
+    // Gọi ngay TRƯỚC GameWrite: từ đây mọi lỗi là "chưa xác nhận". Kể cả lỗi ném ra từ chính hàm gửi, vì PHPProxy
+    // ghi xong lệnh rồi mới đọc trả lời (lỗi lúc đọc trả lời không có nghĩa là lcserver chưa nhận lệnh).
+    private static function markSent($before)
+    {
+        self::$sent = true;
+        self::$sentBefore = $before;
+    }
+
+    // Gọi ngay SAU GameWrite. Chỉ để test giả lập lỗi sau khi gửi; $onSent luôn null khi chạy thật.
+    private static function afterSend()
+    {
+        if (self::$onSent !== null) {
+            call_user_func(self::$onSent);
+        }
+    }
+
+    private static function unconfirmed($before, $after, $clamped = false, $extra = '')
+    {
+        return array('ok' => false, 'unconfirmed' => true, 'before' => $before, 'after' => $after,
+            'message' => self::UNCONFIRMED_MESSAGE . $extra, 'clamped' => $clamped);
+    }
+
+    // $a - $b (số, hoặc mảng cùng khoá); null nếu thiếu giá trị.
+    private static function diff($a, $b)
+    {
+        if (is_array($a)) {
+            if (!is_array($b)) {
+                return null;
+            }
+            $r = array();
+            foreach ($a as $k => $v) {
+                $r[$k] = isset($b[$k]) ? $v - $b[$k] : null;
+            }
+            return $r;
+        }
+        return ($a === null || $b === null) ? null : $a - $b;
+    }
+
+    /**
+     * Lệnh cộng/trừ đã được áp dụng chưa, khi người chơi có thể đổi giá trị cùng lúc. $seen: các giá trị đọc được theo
+     * thứ tự, phần tử đầu là giá trị trước khi gửi. Đã áp dụng khi một lần đọc thấy đúng $target, hoặc hai lần đọc liền
+     * nhau chênh đúng bằng $delta (lượng đã gửi). Lệnh và thay đổi của người chơi rơi vào cùng một khoảng thì không
+     * quyết được: trả false (thành "chưa xác nhận", không bao giờ thành "thất bại").
+     */
+    public static function deltaApplied(array $seen, $target, $delta)
+    {
+        $n = count($seen);
+        for ($i = 1; $i < $n; $i++) {
+            if ($seen[$i] === $target || self::diff($seen[$i], $seen[$i - 1]) === $delta) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Chờ lệnh cộng/trừ (đã gửi) được áp dụng; $read đọc giá trị hiện tại. $last nhận giá trị đọc cuối cùng.
+    private static function waitDelta($read, $before, $target, &$last)
+    {
+        $seen = array($before);
+        $delta = self::diff($target, $before);
+        $ok = GameWrite::waitFor(function () use ($read, &$seen, $target, $delta) {
+            $seen[] = call_user_func($read);
+            return Actions::deltaApplied($seen, $target, $delta);
+        }, self::$confirmTimeout);
+        $last = $seen[count($seen) - 1];
+        return $ok;
+    }
+
+    // Kết quả thành công của lệnh cộng/trừ; người chơi đổi giá trị cùng lúc thì after là giá trị đọc được và có ghi chú.
+    private static function deltaDone($before, $target, $last, $clamped, $msg)
+    {
+        if ($last !== $target) {
+            $msg .= ' (người chơi cũng đổi giá trị trong lúc chờ; hiện tại: '
+                . (is_array($last) ? 'đỏ ' . self::num($last['red']) . ', tím ' . self::num($last['purple']) : self::num($last)) . ')';
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $last, 'message' => $msg, 'clamped' => $clamped);
+    }
+
+    // Chờ một điều kiện tuyệt đối (đặt giá trị, đặt lại, thêm tướng, đặt cấp).
+    private static function waitExact($check)
+    {
+        return GameWrite::waitFor($check, self::$confirmTimeout);
     }
 
     // Giá trị đích khi cộng/trừ: cộng không bao giờ làm giảm (giá trị đã vượt $max thì giữ nguyên),
@@ -236,6 +358,10 @@ class Actions
         $def = self::find((string)$key);
         if ($def === null) {
             return self::fail(null, 'Thao tác không tồn tại');
+        }
+        if (!empty($def['disabled'])) {
+            // Tạm khoá: từ chối trước mọi lời gọi lcserver.
+            return self::fail(null, $def['disabled_reason']);
         }
         $p = Players::detail($uid);
         if ($p === null) {
@@ -355,27 +481,22 @@ class Actions
         $target = self::clampDelta($before, $value, $def['max']);
         $delta = $target - $before;
         $clamped = ($target !== $want);
-        $msg = $clamped ? 'Đã cắt về giới hạn ' . $target . '. ' : '';
+        $msg = $clamped ? 'Đã cắt về giới hạn ' . self::num($target) . '. ' : '';
         if ($delta === 0) {
             return array('ok' => true, 'before' => $before, 'after' => $before,
                 'message' => $msg . 'Không có gì thay đổi', 'clamped' => $clamped);
         }
+        self::markSent($before);
         GameWrite::callAdmin($uid, 'addSecondary', array($key, $delta));
-        $ok = GameWrite::waitFor(function () use ($uid, $key, $target) {
-            return Actions::readSecondary($uid, $key) === $target;
-        });
-        if (!$ok) {
-            return array('ok' => false, 'before' => $before, 'after' => self::readSecondary($uid, $key),
-                'message' => 'Máy chủ game không phản hồi, chưa xác nhận được thay đổi', 'clamped' => $clamped);
+        self::afterSend();
+        $read = function () use ($uid, $key) {
+            return Actions::readSecondary($uid, $key);
+        };
+        if (!self::waitDelta($read, $before, $target, $last)) {
+            return self::unconfirmed($before, call_user_func($read), $clamped);
         }
-        return array('ok' => true, 'before' => $before, 'after' => $target,
-            'message' => $msg . $def['label'] . ': ' . $before . ' → ' . $target, 'clamped' => $clamped);
-    }
-
-    private static function noResponse($before, $after, $clamped = false)
-    {
-        return array('ok' => false, 'before' => $before, 'after' => $after,
-            'message' => 'Máy chủ game không phản hồi, chưa xác nhận được thay đổi', 'clamped' => $clamped);
+        return self::deltaDone($before, $target, $last, $clamped,
+            $msg . $def['label'] . ': ' . self::num($before) . ' → ' . self::num($target));
     }
 
     private static function readStars($uid, $kind)
@@ -409,16 +530,18 @@ class Actions
             return array('ok' => true, 'before' => $before, 'after' => $before,
                 'message' => $msg . 'Không có gì thay đổi', 'clamped' => $clamped);
         }
+        self::markSent($before);
         GameWrite::callAdmin($uid, 'addStars', array($kind, $value));
-        $ok = GameWrite::waitFor(function () use ($uid, $kind, $target) {
-            return Actions::readStars($uid, $kind) === $target;
-        });
-        if (!$ok) {
-            return self::noResponse($before, self::readStars($uid, $kind), $clamped);
+        self::afterSend();
+        $read = function () use ($uid, $kind) {
+            return Actions::readStars($uid, $kind);
+        };
+        if (!self::waitDelta($read, $before, $target, $last)) {
+            return self::unconfirmed($before, call_user_func($read), $clamped);
         }
-        return array('ok' => true, 'before' => $before, 'after' => $target, 'clamped' => $clamped,
-            'message' => $msg . $def['label'] . ': đỏ ' . $before['red'] . ' → ' . $target['red']
-                . ', tím ' . $before['purple'] . ' → ' . $target['purple']);
+        return self::deltaDone($before, $target, $last, $clamped,
+            $msg . $def['label'] . ': đỏ ' . self::num($before['red']) . ' → ' . self::num($target['red'])
+                . ', tím ' . self::num($before['purple']) . ' → ' . self::num($target['purple']));
     }
 
     // Thêm tướng: before/after là số tướng trong va_user['heroes'].
@@ -441,13 +564,15 @@ class Actions
         if (in_array($htid, $heroes, true)) {
             return self::fail($before, 'Người chơi đã có tướng này');
         }
+        self::markSent($before);
         GameWrite::callAdmin($uid, 'addHero', array($htid));
-        $ok = GameWrite::waitFor(function () use ($uid, $htid) {
+        self::afterSend();
+        $ok = self::waitExact(function () use ($uid, $htid) {
             return in_array($htid, Readers::heroes($uid), true);
         });
         $after = count(Readers::heroes($uid));
         if (!$ok) {
-            return self::noResponse($before, $after);
+            return self::unconfirmed($before, $after);
         }
         return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
             'message' => 'Đã thêm tướng ' . $name . ' (' . $htid . ')');
@@ -472,20 +597,29 @@ class Actions
             return array('ok' => true, 'before' => $before, 'after' => $before,
                 'message' => 'Không có gì thay đổi', 'clamped' => false);
         }
+        self::markSent($before);
         GameWrite::callAdmin($uid, 'reset', array($kind));
-        $ok = GameWrite::waitFor(function () use ($uid, $kind, $target) {
+        self::afterSend();
+        $ok = self::waitExact(function () use ($uid, $kind, $target) {
             return Actions::readReset($uid, $kind) === $target;
         });
         if (!$ok) {
-            return self::noResponse($before, self::readReset($uid, $kind));
+            return self::unconfirmed($before, self::readReset($uid, $kind));
         }
         return array('ok' => true, 'before' => $before, 'after' => $target, 'clamped' => false,
             'message' => $def['label'] . ': xong');
     }
 
-    // Trạng thái sau khi đặt cấp $level (và $rebirth) đã xong chưa. $exact: tướng chính/tinh bàn còn phải có đúng
-    // tổng kinh nghiệm VhtAdmin tính; false: chỉ so cấp (dùng để biết "không có gì thay đổi").
-    private static function levelReached($kind, $cur, $level, $rebirth, $htid, $exact)
+    // Cấp đích của tướng chính / tinh bàn: không bao giờ hạ, trừ khi yêu cầu có allow_lower = true.
+    public static function levelTarget($cur, $level, $allowLower)
+    {
+        return $allowLower ? $level : max($cur, $level);
+    }
+
+    // Trạng thái sau khi đặt cấp $level (và $rebirth) đã xong chưa. Tướng chính/tinh bàn: $level là cấp đích đã qua
+    // levelTarget. $exact: tướng chính/tinh bàn còn phải có đúng tổng kinh nghiệm VhtAdmin tính; false: chỉ so cấp
+    // (dùng để biết "không có gì thay đổi").
+    private static function levelReached($kind, $cur, $level, $rebirth, $htid, $exact, $allowLower = false)
     {
         if ($cur === null) {
             return false;
@@ -506,8 +640,8 @@ class Actions
                 }
                 return true;
             case 'ship_tech':
-                // Từng phòng/nghiên cứu ở min(cấp, tối đa riêng của nó), như VhtAdmin ghi.
-                return VhtAdmin::shipTargets($cur['cabins'], $cur['sci'], $level) === $cur;
+                // Từng phòng/nghiên cứu ở min(cấp, tối đa riêng của nó) (chỉ nâng nếu không allow_lower), như VhtAdmin ghi.
+                return VhtAdmin::shipTargets($cur['cabins'], $cur['sci'], $level, $allowLower) === $cur;
         }
         return false;
     }
@@ -552,25 +686,37 @@ class Actions
                 }
             }
         }
-        if (self::levelReached($kind, $before, $level, $rebirth, $htid, false)) {
-            return array('ok' => true, 'before' => $before, 'after' => $before,
-                'message' => 'Không có gì thay đổi', 'clamped' => false);
+        // Chỉ hạ cấp khi yêu cầu ghi rõ allow_lower = true (đúng kiểu boolean của JSON).
+        $allowLower = array_key_exists('allow_lower', $params) && $params['allow_lower'] === true;
+        $want = $level;
+        if ($kind === 'main_hero' || $kind === 'astrolabe') {
+            $level = self::levelTarget($before['level'], $level, $allowLower);
         }
-        GameWrite::callAdmin($uid, 'setLevel', array($kind, $level, $rebirth));
-        $ok = GameWrite::waitFor(function () use ($uid, $kind, $level, $rebirth, $htid) {
-            return Actions::levelReached($kind, Readers::levels($uid, $kind), $level, $rebirth, $htid, true);
+        if (self::levelReached($kind, $before, $level, $rebirth, $htid, false, $allowLower)) {
+            $msg = 'Không có gì thay đổi';
+            if ($want < $level) {
+                $msg .= ': cấp hiện tại ' . self::num($level) . ' cao hơn ' . self::num($want)
+                    . '; muốn hạ cấp thì chọn "Cho phép hạ cấp"';
+            }
+            return array('ok' => true, 'before' => $before, 'after' => $before, 'message' => $msg, 'clamped' => false);
+        }
+        self::markSent($before);
+        GameWrite::callAdmin($uid, 'setLevel', array($kind, $level, $rebirth, $allowLower ? 1 : 0));
+        self::afterSend();
+        $ok = self::waitExact(function () use ($uid, $kind, $level, $rebirth, $htid, $allowLower) {
+            return Actions::levelReached($kind, Readers::levels($uid, $kind), $level, $rebirth, $htid, true, $allowLower);
         });
         $after = Readers::levels($uid, $kind);
         if (!$ok) {
-            return self::noResponse($before, $after);
+            return self::unconfirmed($before, $after);
         }
         if ($kind === 'partner_hero') {
-            $msg = count($after) . ' đồng đội: cấp ít nhất ' . $level . ', chuyển sinh ít nhất ' . $rebirth;
+            $msg = count($after) . ' đồng đội: cấp ít nhất ' . self::num($level) . ', chuyển sinh ít nhất ' . self::num($rebirth);
         } else if ($kind === 'ship_tech') {
-            $msg = count($after['cabins']) . ' phòng thuyền và ' . count($after['sci']) . ' nghiên cứu: cấp ' . $level
-                . ' (hoặc cấp tối đa riêng nếu thấp hơn)';
+            $msg = count($after['cabins']) . ' phòng thuyền và ' . count($after['sci']) . ' nghiên cứu: '
+                . ($allowLower ? 'cấp ' : 'ít nhất cấp ') . self::num($level) . ' (hoặc cấp tối đa riêng nếu thấp hơn)';
         } else {
-            $msg = $before['level'] . ' → ' . $level;
+            $msg = self::num($before['level']) . ' → ' . self::num($level);
         }
         return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
             'message' => $def['label'] . ': ' . $msg);
@@ -595,21 +741,30 @@ class Actions
         $clamped = ($target !== $want);
         $msg = '';
         if ($clamped) {
-            $msg = 'Đã cắt về giới hạn ' . $target . '. ';
+            $msg = 'Đã cắt về giới hạn ' . self::num($target) . '. ';
         }
         if ($delta === 0) {
             return array('ok' => true, 'before' => $before, 'after' => $before,
                 'message' => $msg . 'Không có gì thay đổi', 'clamped' => $clamped);
         }
+        self::markSent($before);
         GameWrite::modifyUser($uid, $field, $delta);
-        $ok = GameWrite::waitFor(function () use ($uid, $field, $target) {
-            return Readers::user($uid, $field) === $target;
-        });
-        if (!$ok) {
-            return array('ok' => false, 'before' => $before, 'after' => Readers::user($uid, $field),
-                'message' => 'Máy chủ game không phản hồi, chưa xác nhận được thay đổi', 'clamped' => $clamped);
+        self::afterSend();
+        $read = function () use ($uid, $field) {
+            return Readers::user($uid, $field);
+        };
+        $last = $target;
+        if ($def['kind'] === 'set') {
+            $ok = self::waitExact(function () use ($read, $target) {
+                return call_user_func($read) === $target;
+            });
+        } else {
+            $ok = self::waitDelta($read, $before, $target, $last);
         }
-        return array('ok' => true, 'before' => $before, 'after' => $target,
-            'message' => $msg . $def['label'] . ': ' . $before . ' → ' . $target, 'clamped' => $clamped);
+        if (!$ok) {
+            return self::unconfirmed($before, call_user_func($read), $clamped);
+        }
+        return self::deltaDone($before, $target, $last, $clamped,
+            $msg . $def['label'] . ': ' . self::num($before) . ' → ' . self::num($target));
     }
 }

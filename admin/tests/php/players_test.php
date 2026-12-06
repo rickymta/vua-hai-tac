@@ -108,6 +108,56 @@ function test_detail_known()
     t_assert_true(array_key_exists('name', $d['heroes'][0]), 'tướng có tên');
 }
 
+function t_pdo_int($sql, $args)
+{
+    $st = Db::game()->prepare($sql);
+    $st->execute($args);
+    $v = $st->fetchColumn();
+    return $v === false ? null : (int)$v;
+}
+
+// §6.4: chi tiết có mọi chỉ số mà thao tác động tới: kinh nghiệm, danh vọng, sao, cấp (tướng chính, tinh bàn, tóm tắt
+// đồng đội và phòng thuyền/nghiên cứu). Giá trị khớp MySQL.
+function test_detail_extra_values()
+{
+    $d = Players::detail(20400);
+    t_assert_eq(t_pdo_int('SELECT experience_num FROM t_user WHERE uid = ?', array(20400)), $d['experience_num'], 'experience_num');
+    t_assert_eq(t_pdo_int('SELECT prestige_num FROM t_user WHERE uid = ?', array(20400)), $d['prestige_num'], 'prestige_num');
+    foreach (array('treasure', 'smelting') as $k) {
+        t_assert_true(array_key_exists($k, $d['stars']), 'stars.' . $k);
+        t_assert_true(is_array($d['stars'][$k]) && is_int($d['stars'][$k]['red']) && is_int($d['stars'][$k]['purple']),
+            'stars.' . $k . ' có red/purple: ' . json_encode($d['stars'][$k]));
+    }
+    $lv = $d['levels'];
+    t_assert_eq($d['level'], $lv['main_hero'], 'levels.main_hero = cấp tướng chính');
+    t_assert_eq(t_pdo_int('SELECT ast_lev FROM t_astrolabe_info WHERE uid = ? AND ast_type = 0', array(20400)), $lv['astrolabe'], 'levels.astrolabe');
+    $p = $lv['partner_hero'];
+    $n = t_pdo_int('SELECT COUNT(*) FROM t_hero WHERE uid = ? AND htid NOT IN (11001,11002,11003,11004,11005,11006)', array(20400));
+    t_assert_eq($n, $p['count'], 'partner_hero.count');
+    t_assert_eq(t_pdo_int('SELECT MIN(level) FROM t_hero WHERE uid = ? AND htid NOT IN (11001,11002,11003,11004,11005,11006)', array(20400)), $p['min_level'], 'partner_hero.min_level');
+    t_assert_eq(t_pdo_int('SELECT MAX(level) FROM t_hero WHERE uid = ? AND htid NOT IN (11001,11002,11003,11004,11005,11006)', array(20400)), $p['max_level'], 'partner_hero.max_level');
+    t_assert_eq(t_pdo_int('SELECT MIN(rebirthNum) FROM t_hero WHERE uid = ? AND htid NOT IN (11001,11002,11003,11004,11005,11006)', array(20400)), $p['min_rebirth'], 'partner_hero.min_rebirth');
+    t_assert_eq(t_pdo_int('SELECT MAX(rebirthNum) FROM t_hero WHERE uid = ? AND htid NOT IN (11001,11002,11003,11004,11005,11006)', array(20400)), $p['max_rebirth'], 'partner_hero.max_rebirth');
+    $s = $lv['ship_tech'];
+    foreach (array('cabins', 'cabin_min', 'cabin_max', 'sci', 'sci_min', 'sci_max') as $k) {
+        t_assert_true(array_key_exists($k, $s), 'ship_tech.' . $k);
+    }
+    t_assert_true($s['cabins'] > 0 && $s['cabin_min'] <= $s['cabin_max'], 'ship_tech có phòng: ' . json_encode($s));
+}
+
+// Người chơi chưa mở tinh bàn: levels.astrolabe = null (giao diện hiện "Chưa mở").
+function test_detail_not_open_astrolabe_null()
+{
+    $uid = (int)Db::game()->query('SELECT uid FROM t_user WHERE dtime = ' . Players::DTIME_NOT_DEL
+        . ' AND uid NOT IN (SELECT uid FROM t_astrolabe_info) LIMIT 1')->fetchColumn();
+    if ($uid <= 0) {
+        echo "SKIP test_detail_not_open_astrolabe_null: mọi người chơi đã có tinh bàn\n";
+        return;
+    }
+    $d = Players::detail($uid);
+    t_assert_eq(null, $d['levels']['astrolabe'], 'astrolabe null khi chưa mở (uid ' . $uid . ')');
+}
+
 function test_online_returns_bool()
 {
     $r = Players::online(array(20400, 10001));
@@ -120,4 +170,5 @@ function test_online_returns_bool()
 t_run(array('test_search_by_uid_exact', 'test_search_all_and_paging', 'test_search_underscore_and_backslash_literal',
     'test_search_percent_is_literal', 'test_search_quote_safe', 'test_search_by_account_name',
     'test_search_vietnamese', 'test_sort_whitelist', 'test_detail_unknown_uid_null', 'test_detail_known',
+    'test_detail_extra_values', 'test_detail_not_open_astrolabe_null',
     'test_online_returns_bool'));

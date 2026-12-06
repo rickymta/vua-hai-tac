@@ -27,7 +27,8 @@ class Audit
     {
         $uid = isset($e['uid']) && $e['uid'] !== '' ? intval($e['uid']) : null;
         $name = isset($e['name']) ? self::cut($e['name'], 64) : null;
-        $result = (isset($e['result']) && $e['result'] === 'ok') ? 'ok' : 'error';
+        // 'unconfirmed': lệnh ghi đã gửi nhưng chưa xác nhận được (có thể đã được áp dụng). Giá trị lạ thành 'error'.
+        $result = (isset($e['result']) && in_array($e['result'], array('ok', 'unconfirmed'), true)) ? $e['result'] : 'error';
         $st = Db::admin()->prepare('INSERT INTO admin_log
             (created_at, admin_username, ip, target_uid, target_name, action, params, before_value, after_value, result, message)
             VALUES (?,?,?,?,?,?,?,?,?,?,?)');

@@ -167,6 +167,49 @@ class Players
         }
         $d['heroes'] = $heroes;
         $d['secondary'] = Readers::secondary($uid);
+        // Các giá trị mà thao tác động tới (§6.4), đọc qua dataproxy bằng chính hàm đọc Actions dùng để xác nhận
+        // (CData->noCache(), không select cột uid). null = người chơi chưa mở tính năng.
+        $d['experience_num'] = Readers::user($uid, 'experience_num');
+        $d['prestige_num'] = Readers::user($uid, 'prestige_num');
+        $d['stars'] = Readers::stars($uid);
+        $d['levels'] = self::levels($uid);
         return $d;
+    }
+
+    // Cấp mà thao tác "Nâng cấp" động tới: tướng chính và tinh bàn (số), đồng đội và phòng thuyền/nghiên cứu (tóm tắt).
+    private static function levels($uid)
+    {
+        $main = Readers::levels($uid, 'main_hero');
+        $ast = Readers::levels($uid, 'astrolabe');
+        $partners = Readers::levels($uid, 'partner_hero');
+        $partner = null;
+        if (!empty($partners)) {
+            $lv = array();
+            $rb = array();
+            foreach ($partners as $p) {
+                $lv[] = $p['level'];
+                $rb[] = $p['rebirthNum'];
+            }
+            $partner = array('count' => count($partners), 'min_level' => min($lv), 'max_level' => max($lv),
+                'min_rebirth' => min($rb), 'max_rebirth' => max($rb));
+        }
+        $st = Readers::levels($uid, 'ship_tech');
+        $ship = null;
+        if ($st !== null) {
+            $ship = array(
+                'cabins' => count($st['cabins']),
+                'cabin_min' => $st['cabins'] ? min($st['cabins']) : null,
+                'cabin_max' => $st['cabins'] ? max($st['cabins']) : null,
+                'sci' => count($st['sci']),
+                'sci_min' => $st['sci'] ? min($st['sci']) : null,
+                'sci_max' => $st['sci'] ? max($st['sci']) : null,
+            );
+        }
+        return array(
+            'main_hero' => $main === null ? null : $main['level'],
+            'astrolabe' => $ast === null ? null : $ast['level'],
+            'partner_hero' => $partner,
+            'ship_tech' => $ship,
+        );
     }
 }

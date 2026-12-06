@@ -12,8 +12,9 @@
  * Mọi thứ khác (cấp tinh bàn, sao tầm bảo, sao chế đồ) được trả về đúng giá trị gốc theo cách game đọc. Riêng
  * va_treasure: nếu ban đầu chưa có khoá red_score (game coi cả hai loại sao là 0, xem TreasureLogic::getInfo) thì sau
  * test có red_score = 0 và purple_score = 0: giá trị game thấy không đổi, nhưng blob khác byte.
- * Tướng chính, đồng đội, phòng thuyền/nghiên cứu: chỉ thử "đặt cấp = cấp hiện tại" và phần từ chối, vì setLevel không
- * trả lại được exp dư / các cấp khác nhau ban đầu.
+ * Tướng chính, đồng đội, phòng thuyền/nghiên cứu: đang TẠM KHOÁ trong Actions (chưa kiểm chứng ghi thật trên tài khoản
+ * thử), nên chỉ thử: Actions từ chối không gọi lcserver; gọi thẳng VhtAdmin với cấp hiện tại / thấp hơn thì không ghi gì.
+ * Tinh bàn: chỉ nâng khi không có allow_lower; hạ bằng allow_lower rồi nâng trả về đúng gốc.
  */
 require_once dirname(__FILE__) . '/TestLib.php';
 require_once dirname(__FILE__) . '/../../lib/Config.php';
@@ -202,6 +203,17 @@ function test_definitions()
         t_assert_eq($mm[0], $d['min'], 'min cấp: ' . $key);
         t_assert_eq($mm[1], $d['max'], 'max cấp: ' . $key);
     }
+    foreach (array('level_main_hero', 'level_partner_hero', 'level_ship_tech') as $key) {
+        $d = Actions::find($key);
+        t_assert_eq(true, isset($d['disabled']) && $d['disabled'] === true, 'tạm khoá: ' . $key);
+        t_assert_eq(Actions::LEVEL_DISABLED_REASON, $d['disabled_reason'], 'lý do khoá: ' . $key);
+    }
+    $d = Actions::find('level_astrolabe');
+    t_assert_true(empty($d['disabled']), 'tinh bàn không bị khoá');
+    foreach (array('stars_treasure', 'stars_smelting', 'reset_smelting', 'reset_treasure', 'reset_element', 'reset_haki') as $key) {
+        $d = Actions::find($key);
+        t_assert_true(strpos($d['note'], 'mở lại màn hình') !== false, 'ghi chú mở lại màn hình: ' . $key);
+    }
     $d = Actions::find('level_partner_hero');
     t_assert_eq(HeroConf::MAX_REBIRTH_NUM, $d['rebirth_max'], 'rebirth_max đồng đội');
     t_assert_true(strpos($d['note'], 'Chỉ nâng') === 0, 'ghi chú đồng đội nói chỉ nâng: ' . $d['note']);
@@ -330,51 +342,17 @@ function test_level_main_hero()
     t_assert_true($orig !== null, 'có tướng chính');
     $r = Readers::levels(T_UID, 'main_hero');
     t_assert_eq(array('level' => $orig['level'], 'exp' => $orig['exp'], 'all_exp' => $orig['all_exp']), $r, 'Readers khớp PDO');
-    $d = Actions::find('level_main_hero');
-    $n = t_audit_count('level_main_hero');
-    $t0 = microtime(true);
-    $r = t_act('level_main_hero', array('level' => $orig['level']));
-    t_assert_true($r['ok'], 'đặt cấp = cấp gốc ok: ' . $r['message']);
-    t_assert_eq('Không có gì thay đổi', $r['message'], 'không đổi');
-    t_assert_true(microtime(true) - $t0 < 1.0, 'không gọi lcserver');
-    t_assert_eq($n + 1, t_audit_count('level_main_hero'), 'một dòng nhật ký');
+    // Tạm khoá: mọi lời gọi qua Actions bị từ chối trước khi gọi lcserver, kể cả cấp hợp lệ.
+    foreach (array($orig['level'], max(1, $orig['level'] - 1), 'abc') as $lv) {
+        t_refused('level_main_hero', array('level' => $lv), Actions::LEVEL_DISABLED_REASON);
+    }
     t_assert_eq($orig, t_main_hero_pdo(), 't_hero tướng chính không đổi');
-    $msg = 'Cấp phải từ ' . $d['min'] . ' đến ' . $d['max'];
-    t_refused('level_main_hero', array('level' => $d['max'] + 1), $msg);
-    t_refused('level_main_hero', array('level' => 0), $msg);
-    t_refused('level_main_hero', array('level' => 'abc'), 'Cấp phải là số nguyên');
-    t_assert_eq($orig, t_main_hero_pdo(), 't_hero tướng chính vẫn không đổi');
     // Gọi thẳng VhtAdmin trong lcserver với cấp hiện tại: chạy phần đọc t_hero / kiểm giới hạn phía game, không ghi gì.
+    // (Không gọi thẳng với cấp thấp hơn: nếu module cũ còn nạp thì sẽ hạ cấp thật và không trả lại được all_exp;
+    // phần "không hạ khi thiếu allow_lower" của VhtAdmin được thử sống trên tinh bàn và thử thuần ở test_ship_targets.)
     GameWrite::callAdmin(T_UID, 'setLevel', array('main_hero', $orig['level'], 0));
     usleep(1500000);
     t_assert_eq($orig, t_main_hero_pdo(), 't_hero không đổi sau lời gọi thẳng cùng cấp');
-    // Đặt cấp gốc+1 rồi trả về chỉ khi trả lại được đúng exp/all_exp gốc (như setLevel tính: exp 0, all_exp theo bảng).
-    $exact = $orig['level'] < $d['max'] && $orig['exp'] === 0 && $orig['all_exp'] === t_game_all_exp($orig['level'], $orig['htid']);
-    if (!$exact) {
-        echo '  (bỏ qua cấp gốc+1: tướng chính đang cấp ' . $orig['level'] . ' (tối đa ' . $d['max'] . '), exp ' . $orig['exp']
-            . ', all_exp ' . $orig['all_exp'] . '; setLevel đặt exp 0 và all_exp theo bảng nên không trả lại đúng giá trị gốc được)' . "\n";
-        return;
-    }
-    t_finally(function () use ($orig) {
-        $up = $orig['level'] + 1;
-        $r = t_act('level_main_hero', array('level' => $up));
-        t_assert_true($r['ok'], 'cấp gốc+1 ok: ' . $r['message']);
-        $h = t_main_hero_pdo();
-        t_assert_eq(array($up, 0, t_game_all_exp($up, $orig['htid'])), array($h['level'], $h['exp'], $h['all_exp']), 't_hero cấp gốc+1');
-        $r = t_act('level_main_hero', array('level' => $orig['level']));
-        t_assert_true($r['ok'], 'trả về cấp gốc ok: ' . $r['message']);
-    }, function () use ($orig) {
-        $h = t_main_hero_pdo();
-        if ($h['level'] !== $orig['level']) {
-            GameWrite::callAdmin(T_UID, 'setLevel', array('main_hero', $orig['level'], 0));
-            GameWrite::waitFor(function () use ($orig) {
-                $h = t_main_hero_pdo();
-                return $h['level'] === $orig['level'];
-            }, 8.0);
-        }
-        $h = t_main_hero_pdo();
-        t_assert_eq(array($orig['level'], $orig['exp'], $orig['all_exp']), array($h['level'], $h['exp'], $h['all_exp']), 'tướng chính về đúng gốc');
-    });
 }
 
 // all_exp setLevel tính cho tướng chính theo bảng kinh nghiệm game dùng lúc chạy, và khớp cách game sửa cấp lúc đăng
@@ -416,21 +394,38 @@ function test_level_astrolabe()
     t_refused('level_astrolabe', array('level' => -1), 'Cấp phải từ 0 đến ' . $max);
     $r = t_act('level_astrolabe', array('level' => $orig['ast_lev']));
     t_assert_true($r['ok'] && $r['message'] === 'Không có gì thay đổi', 'đặt cấp = cấp gốc: ' . $r['message']);
-    if ($orig['all_levlup_exp'] !== t_astrolabe_exp($orig['ast_lev'])) {
-        echo '  (bỏ qua đổi cấp tinh bàn: all_levlup_exp gốc ' . $orig['all_levlup_exp'] . ' khác giá trị tính theo bảng)' . "\n";
+    if ($orig['all_levlup_exp'] !== t_astrolabe_exp($orig['ast_lev']) || $orig['ast_lev'] < 1) {
+        echo '  (bỏ qua đổi cấp tinh bàn: cấp gốc ' . $orig['ast_lev'] . ', all_levlup_exp gốc ' . $orig['all_levlup_exp']
+            . ' khác giá trị tính theo bảng hoặc không hạ được)' . "\n";
         return;
     }
-    $other = $orig['ast_lev'] > 0 ? $orig['ast_lev'] - 1 : 1;
-    t_finally(function () use ($orig, $other) {
-        $r = t_act('level_astrolabe', array('level' => $other));
-        t_assert_true($r['ok'], 'đặt cấp ' . $other . ' ok: ' . $r['message']);
-        t_assert_eq(array('ast_lev' => $other, 'all_levlup_exp' => t_astrolabe_exp($other)), t_astrolabe_pdo(), 'PDO sau khi đổi');
-        t_assert_eq(array('level' => $other, 'all_levlup_exp' => t_astrolabe_exp($other)), $r['after'], 'after');
+    $lower = $orig['ast_lev'] - 1;
+    t_finally(function () use ($orig, $lower) {
+        // Chỉ nâng: yêu cầu cấp thấp hơn mà không có allow_lower thì không đổi gì, không gọi lcserver.
+        $n = t_audit_count('level_astrolabe');
+        $t0 = microtime(true);
+        foreach (array(array('level' => $lower), array('level' => $lower, 'allow_lower' => false),
+            array('level' => $lower, 'allow_lower' => 'true'), array('level' => $lower, 'allow_lower' => 1)) as $p) {
+            $r = t_act('level_astrolabe', $p);
+            t_assert_true($r['ok'], 'hạ khi không có allow_lower: ok ' . json_encode($p) . ': ' . $r['message']);
+            t_assert_true(strpos($r['message'], 'Không có gì thay đổi') === 0, 'không đổi gì ' . json_encode($p) . ': ' . $r['message']);
+            t_assert_eq($orig, t_astrolabe_pdo(), 'PDO không đổi ' . json_encode($p));
+        }
+        t_assert_true(microtime(true) - $t0 < 2.0, 'không gọi lcserver');
+        t_assert_eq($n + 4, t_audit_count('level_astrolabe'), 'mỗi lần một dòng nhật ký');
+        // Phía game cũng không hạ khi thiếu cờ cho phép (gọi thẳng VhtAdmin).
+        GameWrite::callAdmin(T_UID, 'setLevel', array('astrolabe', $lower, 0));
+        usleep(1500000);
+        t_assert_eq($orig, t_astrolabe_pdo(), 'VhtAdmin không hạ tinh bàn khi thiếu allow_lower');
+        $r = t_act('level_astrolabe', array('level' => $lower, 'allow_lower' => true));
+        t_assert_true($r['ok'], 'hạ cấp ' . $lower . ' với allow_lower ok: ' . $r['message']);
+        t_assert_eq(array('ast_lev' => $lower, 'all_levlup_exp' => t_astrolabe_exp($lower)), t_astrolabe_pdo(), 'PDO sau khi hạ');
+        t_assert_eq(array('level' => $lower, 'all_levlup_exp' => t_astrolabe_exp($lower)), $r['after'], 'after');
         $r = t_act('level_astrolabe', array('level' => $orig['ast_lev']));
-        t_assert_true($r['ok'], 'trả về cấp gốc ok: ' . $r['message']);
+        t_assert_true($r['ok'], 'nâng trả về cấp gốc (không cần allow_lower) ok: ' . $r['message']);
     }, function () use ($orig) {
         if (t_astrolabe_pdo() !== $orig) {
-            GameWrite::callAdmin(T_UID, 'setLevel', array('astrolabe', $orig['ast_lev'], 0));
+            GameWrite::callAdmin(T_UID, 'setLevel', array('astrolabe', $orig['ast_lev'], 0, 1));
             GameWrite::waitFor(function () use ($orig) {
                 return t_astrolabe_pdo() === $orig;
             }, 8.0);
@@ -439,33 +434,35 @@ function test_level_astrolabe()
     });
 }
 
+// Cấp đích của tướng chính / tinh bàn: không có allow_lower thì max(hiện tại, đích); có thì đúng đích.
+function test_level_target_pure()
+{
+    t_assert_eq(50, Actions::levelTarget(40, 50, false), 'nâng');
+    t_assert_eq(60, Actions::levelTarget(60, 50, false), 'không hạ khi thiếu allow_lower');
+    t_assert_eq(50, Actions::levelTarget(60, 50, true), 'hạ khi có allow_lower');
+    t_assert_eq(50, Actions::levelTarget(50, 50, false), 'bằng');
+}
+
 // Đồng đội và phòng thuyền/nghiên cứu: một lần đặt ghi cùng một cấp cho mọi đồng đội / mọi phòng và mọi nghiên cứu,
 // nên không trả lại được các cấp khác nhau ban đầu. Chỉ thử phần từ chối (không gọi lcserver, không ghi gì).
 function test_level_partner_and_ship_refused()
 {
-    $main = t_main_hero_pdo();
     $st = Db::game()->prepare('SELECT hid, level, rebirthNum, exp FROM t_hero WHERE uid = ? ORDER BY hid');
     $st->execute(array(T_UID));
     $heroes = $st->fetchAll(PDO::FETCH_ASSOC);
-    $cap = min($main['level'], HeroConf::MAX_LEVEL);
-    t_refused('level_partner_hero', array('level' => $cap + 1), 'Cấp phải từ 1 đến ' . $cap);
-    t_refused('level_partner_hero', array('level' => 0), 'Cấp phải từ 1 đến ' . $cap);
-    t_refused('level_partner_hero', array('level' => 50, 'rebirth' => HeroConf::MAX_REBIRTH_NUM + 1),
-        'Số lần chuyển sinh phải từ 0 đến ' . HeroConf::MAX_REBIRTH_NUM);
-    t_refused('level_partner_hero', array('level' => 50, 'rebirth' => 'x'), 'Số lần chuyển sinh phải là số nguyên');
-    $shipCap = min($main['level'], t_ship_max());
-    t_refused('level_ship_tech', array('level' => $shipCap + 1), 'Cấp phải từ 1 đến ' . $shipCap);
-    t_refused('level_ship_tech', array('level' => 0), 'Cấp phải từ 1 đến ' . $shipCap);
-    // Chỉ nâng: đích thấp hơn mọi đồng đội thì không có gì thay đổi (không gọi lcserver); gọi thẳng VhtAdmin trong
-    // lcserver cũng không ghi gì.
-    $r = t_act('level_partner_hero', array('level' => 1, 'rebirth' => 0));
-    t_assert_true($r['ok'] && $r['message'] === 'Không có gì thay đổi', 'đồng đội cấp 1 / chuyển sinh 0: ' . $r['message']);
+    $ship = Readers::levels(T_UID, 'ship_tech');
+    // Tạm khoá: Actions từ chối trước khi gọi lcserver, với mọi tham số.
+    foreach (array(array('level' => 50), array('level' => 1, 'rebirth' => 0), array('level' => 0), array('level' => 'x')) as $p) {
+        t_refused('level_partner_hero', $p, Actions::LEVEL_DISABLED_REASON);
+        t_refused('level_ship_tech', $p, Actions::LEVEL_DISABLED_REASON);
+    }
+    // Gọi thẳng VhtAdmin trong lcserver: đồng đội cấp 1 / chuyển sinh 0 (luôn chỉ nâng) không ghi gì.
     GameWrite::callAdmin(T_UID, 'setLevel', array('partner_hero', 1, 0));
     usleep(1500000);
     $st->execute(array(T_UID));
     t_assert_eq($heroes, $st->fetchAll(PDO::FETCH_ASSOC), 't_hero không đổi');
-    $r = Readers::levels(T_UID, 'ship_tech');
-    t_assert_true(is_array($r['cabins']) && count($r['cabins']) > 0 && is_array($r['sci']), 'Readers đọc được phòng thuyền/nghiên cứu');
+    t_assert_eq($ship, Readers::levels(T_UID, 'ship_tech'), 'phòng thuyền/nghiên cứu không đổi');
+    t_assert_true(is_array($ship['cabins']) && count($ship['cabins']) > 0 && is_array($ship['sci']), 'Readers đọc được phòng thuyền/nghiên cứu');
     $r = Readers::levels(T_UID, 'partner_hero');
     t_assert_eq(count($heroes) - 1, count($r), 'Readers đọc mọi đồng đội (trừ tướng chính)');
 }
@@ -539,9 +536,13 @@ function test_ship_targets_capped_per_id()
     t_assert_eq(200, VhtAdmin::cabinMaxLevel(3), 'phòng 3 tối đa 200');
     t_assert_eq(array(1 => 120, 2 => 41, 3 => 7), VhtAdmin::capLevels(array(1 => 5, 2 => 10, 3 => 7), 120,
         array(1 => 200, 2 => 41, 3 => null)), 'cấp đích = min(L, tối đa riêng); không biết tối đa thì giữ nguyên');
-    t_assert_eq(array(2 => 30), VhtAdmin::capLevels(array(2 => 50), 30, array(2 => 41)), 'hạ cấp vẫn theo L');
+    t_assert_eq(array(2 => 50), VhtAdmin::capLevels(array(2 => 50), 30, array(2 => 41)), 'không allow_lower: không hạ');
+    t_assert_eq(array(2 => 30), VhtAdmin::capLevels(array(2 => 50), 30, array(2 => 41), true), 'allow_lower: hạ theo L');
+    t_assert_eq(array(2 => 41), VhtAdmin::capLevels(array(2 => 10), 120, array(2 => 41), true), 'allow_lower: vẫn dừng ở tối đa riêng');
     $t = VhtAdmin::shipTargets(array(3 => 182), array(10001 => 144, 99999 => 5), 150);
-    t_assert_eq(array('cabins' => array(3 => 150), 'sci' => array(10001 => 150, 99999 => 5)), $t, 'shipTargets dùng dữ liệu game');
+    t_assert_eq(array('cabins' => array(3 => 182), 'sci' => array(10001 => 150, 99999 => 5)), $t, 'shipTargets chỉ nâng');
+    $t = VhtAdmin::shipTargets(array(3 => 182), array(10001 => 144, 99999 => 5), 150, true);
+    t_assert_eq(array('cabins' => array(3 => 150), 'sci' => array(10001 => 150, 99999 => 5)), $t, 'shipTargets allow_lower');
 }
 
 function t_stars_pdo_free_restore($kind, $orig)
@@ -608,5 +609,5 @@ function t_cleanup_audit()
 register_shutdown_function('t_cleanup_audit');
 t_run(array('test_definitions', 'test_non_string_kind_rejected', 'test_main_hero_exp_table', 'test_partner_changes_plan',
     'test_ship_targets_capped_per_id', 'test_cheap_htids_are_cheap',
-    'test_hero_add_and_exists', 'test_reset_each_kind', 'test_level_main_hero', 'test_level_astrolabe',
+    'test_hero_add_and_exists', 'test_reset_each_kind', 'test_level_main_hero', 'test_level_target_pure', 'test_level_astrolabe',
     'test_level_partner_and_ship_refused', 'test_stars_treasure_and_smelting', 'test_not_open_treasure'));

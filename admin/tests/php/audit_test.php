@@ -59,4 +59,23 @@ function test_audit_filter_uid()
     t_audit_cleanup();
 }
 
-t_run(array('test_audit_roundtrip', 'test_audit_filter_uid'));
+// Kết quả 'unconfirmed' (đã gửi lệnh ghi nhưng chưa xác nhận được) được lưu nguyên, không bị gộp thành 'error';
+// giá trị lạ vẫn thành 'error'.
+function test_audit_unconfirmed_result()
+{
+    t_audit_cleanup();
+    try {
+        foreach (array('unconfirmed' => 'unconfirmed', 'error' => 'error', 'x' => 'error') as $in => $want) {
+            Audit::log(array('admin' => 't_test_audit', 'ip' => '127.0.0.1', 'uid' => 20400,
+                'action' => 't_test_r_' . $in, 'before' => 5, 'after' => 6, 'result' => $in));
+            $r = Audit::query(array('admin' => 't_test_audit', 'action' => 't_test_r_' . $in), 1);
+            t_assert_eq($want, $r['rows'][0]['result'], 'result ' . $in);
+        }
+    } catch (Exception $e) {
+        t_audit_cleanup();
+        throw $e;
+    }
+    t_audit_cleanup();
+}
+
+t_run(array('test_audit_roundtrip', 'test_audit_filter_uid', 'test_audit_unconfirmed_result'));

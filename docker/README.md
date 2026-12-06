@@ -115,6 +115,9 @@ docker exec -it -u pirate vht-logic /home/pirate/programs/php/bin/php -c /home/p
 Vì sao không sửa thẳng MySQL: dataproxy giữ bản đệm hàng trong memcached, và luồng lcserver của người chơi đang online giữ bản sao riêng rồi ghi đè lại khi lưu.
 Sửa SQL trực tiếp sẽ bị ghi đè, hoặc để lại dữ liệu cũ/lệch. Phần đọc của admin dùng `CData->noCache()` và không bao giờ select cột `uid`.
 `asyncExecuteRequest` luôn trả `"ok"`, nên admin đọc lại giá trị (thử lại 300 ms, tối đa 5 s) để biết có thành công không.
+Hết 5 s mà chưa thấy giá trị mới (hoặc lỗi xảy ra sau khi đã gửi lệnh), kết quả là **"chưa xác nhận"** (cảnh báo vàng, nhật ký `unconfirmed`), không phải lỗi: lệnh có thể đã được áp dụng, đừng bấm lại mà hãy tải lại trang và kiểm tra giá trị.
+
+Thao tác đặt cấp chỉ nâng, trừ khi đánh dấu "Cho phép hạ cấp". Ba thao tác cấp tướng chính, cấp và chuyển sinh đồng đội, cấp phòng thuyền và nghiên cứu đang **tạm khoá** (hiện xám) cho tới khi được kiểm chứng ghi thật trên một tài khoản thử; cấp tinh bàn vẫn dùng được.
 
 File lõi game được thêm/vá bởi `admin/tools/patch-rpcfw.sh` (chạy trong `patch-for-split.sh` và `sync.sh`):
 - `rpcfw/module/vhtadmin/` (chép vào);

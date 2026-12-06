@@ -31,11 +31,16 @@ class Schema
             params TEXT NULL,
             before_value TEXT NULL,
             after_value TEXT NULL,
-            result ENUM('ok','error') NOT NULL,
+            result ENUM('ok','error','unconfirmed') NOT NULL,
             message VARCHAR(255) NULL,
             KEY idx_target_uid (target_uid),
             KEY idx_created_at (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        // Bảng tạo trước khi có kết quả 'unconfirmed' (đã gửi lệnh, chưa xác nhận): mở rộng ENUM một lần.
+        $col = $pdo->query("SHOW COLUMNS FROM admin_log LIKE 'result'")->fetch(PDO::FETCH_ASSOC);
+        if ($col && strpos($col['Type'], 'unconfirmed') === false) {
+            $pdo->exec("ALTER TABLE admin_log MODIFY result ENUM('ok','error','unconfirmed') NOT NULL");
+        }
         $pdo->exec("CREATE TABLE IF NOT EXISTS admin_session (
             id VARCHAR(64) NOT NULL PRIMARY KEY,
             data TEXT NOT NULL,

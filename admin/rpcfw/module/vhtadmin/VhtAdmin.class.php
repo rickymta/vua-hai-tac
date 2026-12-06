@@ -405,19 +405,26 @@ class VhtAdmin
         return self::stCostMaxLevel(intval($tech[intval($stId)]['cost_id']));
     }
 
-    // Cấp đích của từng mục: min($level, tối đa riêng của mục). Không rõ tối đa (null) thì giữ nguyên cấp hiện tại.
-    public static function capLevels(array $levels, $level, array $maxById)
+    // Cấp đích của từng mục: min($level, tối đa riêng của mục); không $allowLower thì không bao giờ thấp hơn cấp hiện tại.
+    // Không rõ tối đa (null) thì giữ nguyên cấp hiện tại.
+    public static function capLevels(array $levels, $level, array $maxById, $allowLower = false)
     {
         $res = array();
         foreach ($levels as $id => $cur) {
             $max = isset($maxById[$id]) ? $maxById[$id] : null;
-            $res[$id] = ($max === null) ? intval($cur) : min(intval($level), intval($max));
+            if ($max === null) {
+                $res[$id] = intval($cur);
+                continue;
+            }
+            $t = min(intval($level), intval($max));
+            $res[$id] = $allowLower ? $t : max(intval($cur), $t);
         }
         return $res;
     }
 
     // Cấp đích của mọi phòng thuyền và mọi nghiên cứu khi đặt cấp $level ($cabins, $sci: id => cấp hiện tại).
-    public static function shipTargets(array $cabins, array $sci, $level)
+    // Không $allowLower thì chỉ nâng.
+    public static function shipTargets(array $cabins, array $sci, $level, $allowLower = false)
     {
         $cm = array();
         foreach ($cabins as $id => $lv) {
@@ -427,7 +434,8 @@ class VhtAdmin
         foreach ($sci as $id => $lv) {
             $sm[$id] = self::techMaxLevel($id);
         }
-        return array('cabins' => self::capLevels($cabins, $level, $cm), 'sci' => self::capLevels($sci, $level, $sm));
+        return array('cabins' => self::capLevels($cabins, $level, $cm, $allowLower),
+            'sci' => self::capLevels($sci, $level, $sm, $allowLower));
     }
 
     // Cấp lớn nhất có phòng thuyền hoặc nghiên cứu đạt được (giới hạn trên của ô nhập; từng mục còn dừng ở tối đa riêng).
@@ -667,30 +675,32 @@ class VhtAdmin
     /**
      * Đặt cấp. $kind: astrolabe (tinh bàn chính), ship_tech (mọi phòng thuyền và mọi nghiên cứu), main_hero (tướng chính),
      * partner_hero (mọi đồng đội: cấp và $rebirth). Cấp ngoài giới hạn của dữ liệu game thì ném fake (trang quản trị
-     * đã kiểm trước). Cấp đã đúng thì không ghi gì.
+     * đã kiểm trước). Cấp đã đúng thì không ghi gì. Không bao giờ hạ cấp, trừ khi $allowLower = 1 (astrolabe, main_hero,
+     * ship_tech); partner_hero luôn chỉ nâng.
      */
-    public function setLevel($uid, $kind, $level, $rebirth = 0)
+    public function setLevel($uid, $kind, $level, $rebirth = 0, $allowLower = 0)
     {
         $this->guard($uid);
         self::requireString($kind);
         $uid = intval($uid);
         $level = intval($level);
         $rebirth = intval($rebirth);
+        $allowLower = intval($allowLower) === 1;
         switch ($kind) {
             case 'astrolabe':
-                return self::setAstrolabeLevel($uid, $level);
+                return self::setAstrolabeLevel($uid, $level, $allowLower);
             case 'main_hero':
-                return self::setMainHeroLevel($uid, $level);
+                return self::setMainHeroLevel($uid, $level, $allowLower);
             case 'partner_hero':
                 return self::setPartnerLevel($uid, $level, $rebirth);
             case 'ship_tech':
-                return self::setShipTechLevel($uid, $level);
+                return self::setShipTechLevel($uid, $level, $allowLower);
         }
         Logger::warning('vhtadmin.setLevel: unknown kind %s', $kind);
         throw new Exception('fake');
     }
 
-    private static function setAstrolabeLevel($uid, $level)
+    private static function setAstrolabeLevel($uid, $level, $allowLower)
     {
         self::checkRange('astrolabe level', $level, 0, self::astrolabeMaxLevel());
         $where = array(array(AstrolabeDef::ASTROLABE_SQL_FIELD_UID, '=', $uid),
@@ -699,7 +709,8 @@ class VhtAdmin
         if (empty($rows)) {
             return 'not_open';
         }
-        if (intval($rows[0][AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL]) == $level) {
+        $cur = intval($rows[0][AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL]);
+        if ($cur == $level || (!$allowLower && $cur > $level)) {
             return 'ok';
         }
         AstrolabeDAO::updateAstTable(array(AstrolabeDef::ASTROLABE_SQL_FIELD_AST_LEVEL => $level,
@@ -737,7 +748,7 @@ class VhtAdmin
         EnUser::modifyBattleInfo();
     }
 
-    private static function setMainHeroLevel($uid, $level)
+    private static function setMainHeroLevel($uid, $level, $allowLower)
     {
         $m = self::masterRow(self::heroRows($uid));
         if ($m === null) {
@@ -745,7 +756,7 @@ class VhtAdmin
         }
         $htid = intval($m['htid']);
         self::checkRange('main_hero level', $level, 1, self::mainHeroMaxLevel($htid));
-        if (intval($m['level']) == $level) {
+        if (intval($m['level']) == $level || (!$allowLower && intval($m['level']) > $level)) {
             return 'ok';
         }
         // level, exp, all_exp khớp nhau: MasterHeroObj::fixLevel lúc đăng nhập tính lại cấp từ all_exp; nếu all_exp
@@ -779,7 +790,7 @@ class VhtAdmin
         return 'ok';
     }
 
-    private static function setShipTechLevel($uid, $level)
+    private static function setShipTechLevel($uid, $level, $allowLower)
     {
         $m = self::masterRow(self::heroRows($uid));
         if ($m === null) {
@@ -808,7 +819,7 @@ class VhtAdmin
                 $sci[$id] = intval($tech['lv']);
             }
         }
-        $target = self::shipTargets($cabins, $sci, $level);
+        $target = self::shipTargets($cabins, $sci, $level, $allowLower);
         if ($target['cabins'] !== $cabins) {
             foreach ($target['cabins'] as $id => $lv) {
                 $va['cabin_id_lv'][$id]['level'] = $lv;

@@ -80,11 +80,18 @@
     return new Date(ts * 1000).toLocaleString('vi-VN');
   }
 
-  // Giá trị before/after bất kỳ -> chuỗi hiển thị.
+  var VAL_NAMES = { red: 'đỏ', purple: 'tím', level: 'cấp', exp: 'kinh nghiệm', all_exp: 'tổng kinh nghiệm', all_levlup_exp: 'tổng kinh nghiệm' };
+
+  // Giá trị before/after bất kỳ -> chuỗi hiển thị. Đối tượng phẳng toàn số: "đỏ 1.000, tím 2.000".
   function fmtVal(v) {
     if (v === null || v === undefined) { return '—'; }
     if (typeof v === 'number') { return fmt(v); }
     if (typeof v === 'string') { return v; }
+    if (typeof v === 'object' && !Array.isArray(v)) {
+      var keys = Object.keys(v);
+      var flat = keys.length > 0 && keys.every(function (k) { return typeof v[k] === 'number'; });
+      if (flat) { return keys.map(function (k) { return (VAL_NAMES[k] || k) + ' ' + fmt(v[k]); }).join(', '); }
+    }
     try { return JSON.stringify(v); } catch (e) { return String(v); }
   }
 
@@ -97,14 +104,14 @@
     };
   }
 
-  function toast(msg, type) {
+  function toast(msg, type, long) {
     var el = h('div', { class: 'alert alert-' + (type || 'info') + ' alert-dismissible', role: 'alert' }, [
       msg,
       h('a', { class: 'btn-close', 'aria-label': 'Đóng', href: '#', on: { click: function (e) { e.preventDefault(); remove(); } } })
     ]);
     function remove() { if (el.parentNode) { el.parentNode.removeChild(el); } }
     $('toasts').appendChild(el);
-    setTimeout(remove, type === 'danger' ? 12000 : 6000);
+    setTimeout(remove, type === 'danger' || long ? 12000 : 6000);
   }
 
   /* ---------- API ---------- */
@@ -454,15 +461,42 @@
     return list;
   }
 
-  // Giá trị hiện tại (nếu biết) của một thao tác.
-  function currentValue(ctx, def) {
+  // Giá trị hiện tại của một thao tác: {closed: true} khi người chơi chưa mở tính năng (máy chủ trả null);
+  // value null khi không biết.
+  function curInfo(ctx, def) {
     var p = ctx.player;
-    if (def.key === 'belly') { return p.belly_num; }
-    if (def.key === 'gold') { return p.gold_num; }
-    if (def.key === 'vip') { return p.vip; }
-    if (def.secondary && p.secondary && p.secondary[def.secondary] !== undefined) { return p.secondary[def.secondary]; }
-    if (def.key === 'level_main_hero') { return p.level; }
-    return ctx.known[def.key] !== undefined ? ctx.known[def.key] : null;
+    function known(v) { return { closed: false, value: v === undefined ? null : v }; }
+    function inObj(obj, k) {
+      if (!obj || obj[k] === undefined) { return { closed: false, value: null }; }
+      return obj[k] === null ? { closed: true, value: null } : { closed: false, value: obj[k] };
+    }
+    if (def.key === 'belly') { return known(p.belly_num); }
+    if (def.key === 'gold') { return known(p.gold_num); }
+    if (def.key === 'experience') { return known(p.experience_num); }
+    if (def.key === 'prestige') { return known(p.prestige_num); }
+    if (def.key === 'vip') { return known(p.vip); }
+    if (def.secondary) { return inObj(p.secondary, def.secondary); }
+    if (def.stars) { return inObj(p.stars, def.stars); }
+    if (def.level) { return inObj(p.levels, def.level); }
+    return { closed: false, value: null };
+  }
+
+  function lvRange(a, b) { return a === b ? fmt(a) : fmt(a) + '–' + fmt(b); }
+
+  // Chữ hiển thị sau "Hiện tại:".
+  function curText(def, info) {
+    if (info.closed) { return 'Chưa mở'; }
+    var v = info.value;
+    if (v === null) { return '—'; }
+    if (typeof v === 'number') { return fmt(v); }
+    if (def.level === 'partner_hero') {
+      return fmt(v.count) + ' đồng đội, cấp ' + lvRange(v.min_level, v.max_level) + ', chuyển sinh ' + lvRange(v.min_rebirth, v.max_rebirth);
+    }
+    if (def.level === 'ship_tech') {
+      return fmt(v.cabins) + ' phòng thuyền (cấp ' + lvRange(v.cabin_min, v.cabin_max) + '), ' + fmt(v.sci) + ' nghiên cứu' +
+        (v.sci ? ' (cấp ' + lvRange(v.sci_min, v.sci_max) + ')' : '');
+    }
+    return fmtVal(v);
   }
 
   // Giống Actions::clampDelta ở máy chủ.
@@ -501,7 +535,7 @@
   }
 
   function buildPlayer(view, uid, player, actions) {
-    var ctx = { uid: uid, player: player, known: {}, updaters: [] };
+    var ctx = { uid: uid, player: player, updaters: [] };
     var header = h('div', {});
     function renderHeader() {
       clear(header);
@@ -556,6 +590,11 @@
     S.viewReady = true;
   }
 
+  function starText(v) {
+    if (v === undefined) { return '—'; }
+    return v === null ? 'Chưa mở' : 'đỏ ' + fmt(v.red) + ', tím ' + fmt(v.purple);
+  }
+
   function detailPanel(ctx, actions) {
     var wrap = h('div', { class: 'col-12' });
     function render() {
@@ -570,6 +609,9 @@
         h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Thông tin' })]), kv([
           ['uid', String(p.uid)], ['Nhân vật', p.uname], ['Tài khoản', p.account || '—'], ['Cấp tướng chính', fmt(p.level), 1],
           ['VIP', fmt(p.vip), 1], ['Bạc', fmt(p.belly_num), 1], ['Vàng', fmt(p.gold_num), 1],
+          ['Kinh nghiệm', fmt(p.experience_num), 1], ['Danh vọng', fmt(p.prestige_num), 1],
+          ['Cấp tinh bàn', p.levels && p.levels.astrolabe === null ? 'Chưa mở' : fmt(p.levels ? p.levels.astrolabe : null), 1],
+          ['Sao tầm bảo', starText(p.stars ? p.stars.treasure : undefined)], ['Sao chế đồ', starText(p.stars ? p.stars.smelting : undefined)],
           ['Đăng nhập cuối', p.last_login_time ? fmtTime(p.last_login_time) : 'Chưa từng'], ['Online', p.online ? 'Có' : 'Không']
         ])])]),
         h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Chỉ số phụ' })]),
@@ -608,39 +650,49 @@
     return { el: el, body: body, box: box, notes: notes };
   }
 
+  // Kết quả một thao tác. res.unconfirmed: lệnh đã gửi nhưng chưa xác nhận được -> cảnh báo (vàng), không phải lỗi,
+  // để người dùng không bấm lại (lệnh có thể đã được áp dụng).
   function showResult(box, res) {
     clear(box);
     box.hidden = false;
     var ok = res && res.ok;
-    box.className = 'result alert alert-' + (ok ? 'success' : 'danger');
+    var unc = !ok && res && res.unconfirmed;
+    box.className = 'result alert alert-' + (ok ? 'success' : (unc ? 'warning' : 'danger'));
     var lines = [res && res.message ? res.message : (ok ? 'Xong' : 'Thất bại')];
-    if (res && (res.before !== null || res.after !== null) && !(typeof res.before === 'number' || typeof res.after === 'number') ) {
-      // giá trị dạng đối tượng: hiện gọn
-      lines.push('Trước: ' + fmtVal(res.before) + '\nSau: ' + fmtVal(res.after));
-    } else if (res && (typeof res.before === 'number' || typeof res.after === 'number')) {
-      lines.push('Trước: ' + fmtVal(res.before) + ' → Sau: ' + fmtVal(res.after));
+    if (res && ((res.before !== null && res.before !== undefined) || (res.after !== null && res.after !== undefined))) {
+      var sep = (typeof res.before === 'object' && res.before !== null) || (typeof res.after === 'object' && res.after !== null) ? '\n' : ' → ';
+      lines.push('Trước: ' + fmtVal(res.before) + sep + (unc ? 'Hiện tại (đọc lại): ' : 'Sau: ') + fmtVal(res.after));
     }
-    if (res && res.clamped) { lines.push('Giá trị đã bị cắt về giới hạn cho phép.'); }
     lines.forEach(function (l, i) { box.appendChild(h('div', { class: i === 0 ? 'fw-bold' : '', text: l })); });
   }
 
+  // Thông báo có nhãn thao tác ở đầu, không lặp nhãn nếu máy chủ đã ghi ("Bạc: 1.000 → 2.000").
+  function withLabel(def, msg) {
+    return msg.indexOf(def.label) === 0 ? msg : def.label + ': ' + msg;
+  }
+
+  // Bật/tắt nút: b.vhtClosed = người chơi chưa mở tính năng (curLine đặt), b.vhtBusy = đang chạy.
+  function syncButton(b) { b.disabled = !!b.vhtClosed || !!b.vhtBusy; }
+
   // Chạy một thao tác sau khi người dùng xác nhận.
   function runAction(ctx, def, params, box, buttons, afterOk) {
-    buttons.forEach(function (b) { b.disabled = true; });
+    buttons.forEach(function (b) { b.vhtBusy = true; syncButton(b); });
     var body = { uid: ctx.uid, action: def.key };
     Object.keys(params).forEach(function (k) { body[k] = params[k]; });
     return api('POST', '/api/action.php', body).then(function (res) {
       showResult(box, res);
+      var msg = withLabel(def, res.message || (res.ok ? 'xong' : 'thất bại'));
       if (res.ok) {
-        if (typeof res.after === 'number') { ctx.known[def.key] = res.after; }
-        toast(def.label + ': ' + (res.message || 'xong') + (res.clamped ? ' (đã bị cắt về giới hạn)' : ''), 'success');
+        toast(msg, 'success');
         if (afterOk) { afterOk(res); }
+      } else if (res.unconfirmed) {
+        toast(msg, 'warning', true);
       } else {
-        toast(def.label + ': ' + (res.message || 'thất bại'), 'danger');
+        toast(msg, 'danger');
       }
       return ctx.refresh();
     }, function (e) { reportError(e, box); })
-      .then(function () { buttons.forEach(function (b) { b.disabled = false; }); });
+      .then(function () { buttons.forEach(function (b) { b.vhtBusy = false; syncButton(b); }); });
   }
 
   function actionCard(ctx, def) {
@@ -663,9 +715,14 @@
     return s.el;
   }
 
-  function curLine(ctx, def, hasValue) {
+  // Dòng "Hiện tại: …" (cập nhật sau mỗi lần tải lại). Chưa mở tính năng: hiện "Chưa mở" và khoá các nút.
+  function curLine(ctx, def, buttons) {
     var span = h('span', { class: 'cur' });
-    function upd() { span.textContent = hasValue(ctx, def) === null ? '—' : fmt(hasValue(ctx, def)); }
+    function upd() {
+      var info = curInfo(ctx, def);
+      span.textContent = curText(def, info);
+      (buttons || []).forEach(function (b) { b.vhtClosed = info.closed; syncButton(b); });
+    }
     upd();
     ctx.updaters.push(upd);
     return h('div', { class: 'mb-2' }, ['Hiện tại: ', span]);
@@ -681,12 +738,18 @@
       var n = parseIntStrict(input.value);
       if (n === null || n < 0) { toast('Hãy nhập số nguyên không âm vào ô "' + def.label + '".', 'warning'); return; }
       var delta = sign * n;
-      var before = currentValue(ctx, def);
+      var info = curInfo(ctx, def);
+      if (info.closed) { toast(def.label + ': người chơi chưa mở tính năng này.', 'warning'); return; }
+      var before = info.value;
       var lines = [];
-      if (before !== null && before !== undefined) {
+      if (typeof before === 'number') {
         var after = clampDelta(before, delta, def.max);
         lines.push(def.label + ': ' + fmt(before) + ' → ' + fmt(after));
         if (after !== before + delta) { lines.push('Giá trị bị cắt về giới hạn ' + fmt(def.max) + ' (hoặc 0).'); }
+      } else if (def.stars && before) {
+        var ar = clampDelta(before.red, delta, def.max), ap = clampDelta(before.purple, delta, def.max);
+        lines.push(def.label + ': đỏ ' + fmt(before.red) + ' → ' + fmt(ar) + ', tím ' + fmt(before.purple) + ' → ' + fmt(ap));
+        if (ar !== before.red + delta || ap !== before.purple + delta) { lines.push('Giá trị bị cắt về giới hạn ' + fmt(def.max) + ' (hoặc 0).'); }
       } else {
         lines.push(def.label + ': ' + (delta >= 0 ? 'cộng ' : 'trừ ') + fmt(Math.abs(delta)) + ' (giá trị hiện tại chưa biết, máy chủ sẽ cắt về giới hạn ' + fmt(def.min) + ' đến ' + fmt(def.max) + ').');
       }
@@ -698,8 +761,9 @@
     }
     plus.addEventListener('click', function () { go(1); });
     minus.addEventListener('click', function () { go(-1); });
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(1); } });
-    s.body.appendChild(curLine(ctx, def, currentValue));
+    // Enter không tự chọn cộng hay trừ: phải bấm nút để rõ hướng.
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); toast('Bấm "+ Cộng" hoặc "− Trừ" để chọn hướng.', 'info'); } });
+    s.body.appendChild(curLine(ctx, def, [plus, minus]));
     s.body.appendChild(h('div', { class: 'input-group' }, [input, plus, minus]));
     s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) }));
     add(s.body, s.notes);
@@ -714,7 +778,7 @@
     function go() {
       var n = parseIntStrict(input.value);
       if (n === null || n < def.min || n > def.max) { toast(def.label + ' phải là số nguyên từ ' + fmt(def.min) + ' đến ' + fmt(def.max) + '.', 'warning'); return; }
-      var before = currentValue(ctx, def);
+      var before = curInfo(ctx, def).value;
       confirmDialog('Xác nhận ' + def.label, [
         def.label + ': ' + fmt(before) + ' → ' + fmt(n),
         'Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')'
@@ -722,7 +786,7 @@
     }
     save.addEventListener('click', go);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    s.body.appendChild(curLine(ctx, def, currentValue));
+    s.body.appendChild(curLine(ctx, def, [save]));
     s.body.appendChild(h('div', { class: 'input-group' }, [input, save]));
     s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) }));
     add(s.body, s.notes);
@@ -733,12 +797,26 @@
   function levelCard(ctx, def) {
     var partner = def.level === 'partner_hero';
     var s = cardShell(def);
-    // Ghi chú của thao tác nâng đồng đội (chỉ nâng, không hạ) hiện nổi bật.
+    if (def.disabled) {
+      // Thao tác tạm khoá: hiện xám kèm lý do, không có ô nhập hay nút.
+      s.el.className += ' action-disabled';
+      s.body.appendChild(curLine(ctx, def));
+      s.body.appendChild(h('div', { class: 'alert alert-secondary py-2 mb-2', text: def.disabled_reason || 'Tạm khoá' }));
+      add(s.body, s.notes);
+      return s.el;
+    }
     var level = h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Cấp', autocomplete: 'off', 'aria-label': def.label + ' - cấp' });
     var hasRebirth = def.rebirth_max !== undefined && def.rebirth_max !== null;
     var rebirth = hasRebirth ? h('input', { type: 'text', inputmode: 'numeric', class: 'form-control', placeholder: 'Chuyển sinh (bỏ trống = tự tính)', autocomplete: 'off', 'aria-label': def.label + ' - chuyển sinh' }) : null;
     var save = h('button', { type: 'button', class: 'btn btn-primary', text: 'Đặt cấp' });
+    // Mặc định chỉ nâng; hạ cấp chỉ khi đánh dấu ô này (đồng đội luôn chỉ nâng nên không có ô).
+    var lower = partner ? null : h('input', { type: 'checkbox', class: 'form-check-input' });
+    var lowerWarn = partner ? null : h('div', { class: 'text-danger small mt-1', hidden: true,
+      text: 'Cảnh báo: cho phép HẠ cấp. Cấp người chơi đang có cao hơn mức đã nhập sẽ bị ghi đè xuống và không tự trả lại được.' });
+    if (lower) { lower.addEventListener('change', function () { lowerWarn.hidden = !lower.checked; }); }
     function go() {
+      var info = curInfo(ctx, def);
+      if (info.closed) { toast(def.label + ': người chơi chưa mở tính năng này.', 'warning'); return; }
       var lv = parseIntStrict(level.value);
       if (lv === null || lv < def.min || lv > def.max) { toast('Cấp phải là số nguyên từ ' + fmt(def.min) + ' đến ' + fmt(def.max) + '.', 'warning'); return; }
       var params = { level: lv };
@@ -748,23 +826,42 @@
         if (rb === null || rb < def.rebirth_min || rb > def.rebirth_max) { toast('Chuyển sinh phải là số nguyên từ ' + fmt(def.rebirth_min) + ' đến ' + fmt(def.rebirth_max) + '.', 'warning'); return; }
         params.rebirth = rb;
       }
-      var before = currentValue(ctx, def);
+      var allowLower = !!(lower && lower.checked);
+      if (allowLower) { params.allow_lower = true; }
+      var before = info.value;
       var lines = [];
-      if (def.key === 'level_main_hero' && before !== null) { lines.push(def.label + ': ' + fmt(before) + ' → ' + fmt(lv)); }
-      else if (partner) { lines.push(def.label + ': nâng mọi đồng đội lên ít nhất cấp ' + fmt(lv) + (rb !== null ? ', chuyển sinh ít nhất ' + fmt(rb) : ' (chuyển sinh tự tính nếu bỏ trống)') + '. Không bao giờ hạ cấp.'); }
-      else { lines.push(def.label + ': đặt cấp ' + fmt(lv) + '.'); }
+      var danger = false;
+      if (partner) {
+        lines.push(def.label + ': nâng mọi đồng đội lên ít nhất cấp ' + fmt(lv) + (rb !== null ? ', chuyển sinh ít nhất ' + fmt(rb) : ' (chuyển sinh tự tính nếu bỏ trống)') + '. Không bao giờ hạ cấp.');
+        if (before) { lines.push('Hiện tại: ' + curText(def, info)); }
+      } else if (typeof before === 'number') {
+        if (lv > before) { lines.push(def.label + ': ' + fmt(before) + ' → ' + fmt(lv)); }
+        else if (lv === before) { lines.push(def.label + ': đang ở cấp ' + fmt(before) + ', không có gì thay đổi.'); }
+        else if (allowLower) { danger = true; lines.push('HẠ cấp ' + def.label.toLowerCase() + ' từ ' + fmt(before) + ' xuống ' + fmt(lv) + '.'); }
+        else { lines.push(def.label + ': cấp hiện tại ' + fmt(before) + ' cao hơn ' + fmt(lv) + ' nên sẽ KHÔNG đổi gì (chưa chọn "Cho phép hạ cấp").'); }
+      } else if (def.level === 'ship_tech' && before) {
+        var top = Math.max(before.cabin_max || 0, before.sci_max || 0);
+        lines.push('Hiện tại: ' + curText(def, info));
+        if (allowLower && top > lv) { danger = true; lines.push('HẠ cấp: mọi phòng thuyền và nghiên cứu đang cao hơn ' + fmt(lv) + ' sẽ bị hạ xuống ' + fmt(lv) + ' (cấp cao nhất hiện tại ' + fmt(top) + ').'); }
+        else { lines.push(def.label + ': nâng mọi phòng thuyền và nghiên cứu lên ít nhất cấp ' + fmt(lv) + ' (hoặc cấp tối đa riêng); mục đang cao hơn giữ nguyên.'); }
+      } else {
+        lines.push(def.label + ': đặt cấp ' + fmt(lv) + (allowLower ? ' — CÓ THỂ HẠ cấp (giá trị hiện tại chưa biết).' : ' (chỉ nâng, không hạ).'));
+        danger = allowLower;
+      }
       if (def.note) { lines.push(def.note); }
       lines.push('Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')');
-      confirmDialog('Xác nhận ' + def.label, lines).then(function (ok) { if (ok) { runAction(ctx, def, params, s.box, [save]); } });
+      confirmDialog('Xác nhận ' + def.label, lines, danger ? 'Hạ cấp' : null, danger).then(function (ok) { if (ok) { runAction(ctx, def, params, s.box, [save]); } });
     }
     save.addEventListener('click', go);
     level.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    var cv = currentValue(ctx, def);
-    if (def.key === 'level_main_hero') { s.body.appendChild(curLine(ctx, def, currentValue)); }
-    else if (cv !== null) { s.body.appendChild(curLine(ctx, def, currentValue)); }
+    s.body.appendChild(curLine(ctx, def, [save]));
     if (partner) { s.body.appendChild(h('div', { class: 'alert alert-warning py-2', text: def.note })); }
     s.body.appendChild(h('div', { class: 'input-group' }, hasRebirth ? [level, rebirth, save] : [level, save]));
     s.body.appendChild(h('div', { class: 'form-hint mt-1', text: rangeText(def) + (hasRebirth ? ' · chuyển sinh ' + fmt(def.rebirth_min) + ' đến ' + fmt(def.rebirth_max) : '') }));
+    if (lower) {
+      s.body.appendChild(h('label', { class: 'form-check mt-2 mb-0' }, [lower, h('span', { class: 'form-check-label', text: 'Cho phép hạ cấp' })]));
+      s.body.appendChild(lowerWarn);
+    }
     if (!partner) { add(s.body, s.notes); }
     s.body.appendChild(s.box);
     return s.el;
@@ -915,7 +1012,7 @@
         h('td', { text: r.action }),
         h('td', { class: 'clip', title: params, text: params }),
         h('td', { class: 'clip', title: change, text: change }),
-        h('td', {}, [h('span', { class: 'badge ' + (r.result === 'ok' ? 'bg-green-lt' : 'bg-red-lt'), text: r.result === 'ok' ? 'Thành công' : 'Lỗi' })]),
+        h('td', {}, [resultBadge(r.result)]),
         h('td', { class: 'cell-wrap', text: r.message || '' })
       ]));
     });
@@ -924,6 +1021,13 @@
       h('thead', {}, [h('tr', {}, ['Thời gian', 'Quản trị viên', 'Người chơi', 'Thao tác', 'Tham số', 'Trước → sau', 'Kết quả', 'Thông báo'].map(function (t) { return h('th', { text: t }); }))]),
       tb
     ])]);
+  }
+
+  // 'unconfirmed': lệnh đã gửi nhưng chưa xác nhận được (có thể đã được áp dụng).
+  function resultBadge(result) {
+    if (result === 'ok') { return h('span', { class: 'badge bg-green-lt', text: 'Thành công' }); }
+    if (result === 'unconfirmed') { return h('span', { class: 'badge bg-yellow-lt', title: 'Đã gửi lệnh nhưng chưa xác nhận được; có thể đã được áp dụng', text: 'Chưa xác nhận' }); }
+    return h('span', { class: 'badge bg-red-lt', text: 'Lỗi' });
   }
 
   function fmtLogVal(v) {
