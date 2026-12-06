@@ -15,6 +15,7 @@
 !docker/entrypoint.sh
 !docker/patch-for-split.sh
 !docker/vht-service.sh
+!docker/vht-sync-ids.py
 !admin/**
 
 # never ship these even if present
