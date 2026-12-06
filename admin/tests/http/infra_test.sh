@@ -16,12 +16,13 @@ assert_eq 404 "$code" "cổng game chặn /_admincp_v4/" || FAIL=1
 code="$(curl -s -m 20 -o /dev/null -w '%{http_code}' http://127.0.0.1/)"
 assert_eq 200 "$code" "cổng game vẫn vào được" || FAIL=1
 
-# vht-web (không phải IP admin) không được chạy script qua pool admin :5556
-n="$(docker exec -i vht-web python - "$LOGIC" 5556 /home/pirate/admin/api/ping.php < "$DIR/fcgi_probe.py" | tr -d '\r')"
-assert_eq 0 "$n" "pool admin từ chối vht-web" || FAIL=1
-# đối chứng: từ vht-admin thì có phản hồi
-n="$(docker exec -i vht-admin python - "$LOGIC" 5556 /home/pirate/admin/api/ping.php < "$DIR/fcgi_probe.py" | tr -d '\r')"
-if [ "${n:-0}" -gt 0 ] 2>/dev/null; then echo "PASS pool admin nhận vht-admin"; else echo "FAIL pool admin nhận vht-admin (nhận '$n')"; FAIL=1; fi
+# vht-web (không phải IP admin): kết nối được nhưng php-fpm đóng, không có STDOUT
+n="$(docker exec -i vht-web python - "$LOGIC" 5556 /home/pirate/admin/api/ping.php < "$DIR/fcgi_probe.py" | tr -d '' | head -1)"
+assert_eq 0 "$n" "pool admin từ chối vht-web (đã kết nối, 0 byte)" || FAIL=1
+# đối chứng: từ vht-admin có phản hồi chứa {"ok":true}
+res="$(docker exec -i vht-admin python - "$LOGIC" 5556 /home/pirate/admin/api/ping.php < "$DIR/fcgi_probe.py" | tr -d '')"
+n="$(echo "$res" | head -1)"
+if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt 0 ] && [[ "$res" == *'{"ok":true}'* ]]; then echo "PASS pool admin nhận vht-admin"; else echo "FAIL pool admin nhận vht-admin (nhận '$res')"; FAIL=1; fi
 
 p="$(docker port vht-admin 8080 2>/dev/null | head -1)"
 assert_eq 127.0.0.1:${VHT_ADMIN_PORT:-8080} "$p" "cổng admin chỉ bind 127.0.0.1" || FAIL=1

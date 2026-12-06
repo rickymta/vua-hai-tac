@@ -103,14 +103,14 @@ sed -i "s#fastcgi_pass   127\.0\.0\.1:5555;#fastcgi_pass   $LOGIC:5555;#" "$f"
 #    /api/*.php runs in logic under its own php-fpm pool [admin] (:5556, only $ADMIN may connect).
 [ -f admin/conf/fpm-admin.conf ] && [ -f admin/conf/nginx-admin.conf ]
 f=programs/php/etc/php-fpm.conf; keep "$f"
-sed "s#__ADMIN_IP__#$ADMIN#g" admin/conf/fpm-admin.conf >> "$f"
+grep -q '^\[admin\]' "$f" || sed "s#__ADMIN_IP__#$ADMIN#g" admin/conf/fpm-admin.conf >> "$f"
 grep -q "^listen.allowed_clients = $ADMIN\$" "$f"
 f=programs/nginx/conf/admin.conf
 sed "s#__LOGIC_IP__#$LOGIC#g" admin/conf/nginx-admin.conf > "$f"
 grep -q "fastcgi_pass   $LOGIC:5556;" "$f"
 # The game portal (port 80) must not serve the old admin panel of the game.
 f=programs/nginx/conf/nginx.conf
-sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
+grep -q '_admincp_v4' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
 grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
 mkdir -p admin/log
 chown -R 500:500 admin programs/nginx/conf/admin.conf
