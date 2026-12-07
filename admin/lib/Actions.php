@@ -10,7 +10,8 @@ require_once dirname(__FILE__) . '/Wallet.php';
 
 class Actions
 {
-    const MAX_ABS = 100000000000;
+    const MAX_RESOURCE = 9007199254740991;
+    const MAX_ABS = 9007199254740991;
     const MAX_SECONDARY = 2000000000;
     const LEVEL_DISABLED_REASON = 'Tạm khoá: chưa kiểm chứng ghi thật trên tài khoản thử';
     const UNCONFIRMED_MESSAGE = 'Đã gửi lệnh nhưng chưa xác nhận được (người chơi có thể đang dùng tài nguyên này). Đừng bấm lại — hãy tải lại và kiểm tra giá trị.';
@@ -33,13 +34,15 @@ class Actions
     {
         $res = array(
             array('key' => 'belly', 'group' => 'resource', 'label' => 'Bạc', 'route' => 1, 'kind' => 'delta',
-                'field' => 'belly_num', 'min' => 0, 'max' => 2000000000, 'note' => 'Cộng/trừ; tổng tối đa 2.000.000.000'),
+                'field' => 'belly_num', 'min' => 0, 'max' => self::MAX_RESOURCE, 'note' => 'Cộng/trừ; tổng tối đa 9.007.199.254.740.991'),
             array('key' => 'gold', 'group' => 'resource', 'label' => 'Vàng', 'route' => 1, 'kind' => 'delta',
-                'field' => 'gold_num', 'min' => 0, 'max' => 214748364, 'note' => 'Cộng/trừ; tổng tối đa 214.748.364'),
+                'field' => 'gold_num', 'min' => 0, 'max' => self::MAX_RESOURCE, 'note' => 'Cộng/trừ; tổng tối đa 9.007.199.254.740.991'),
             array('key' => 'experience', 'group' => 'resource', 'label' => 'Kinh nghiệm', 'route' => 1, 'kind' => 'delta',
-                'field' => 'experience_num', 'min' => 0, 'max' => 2000000000, 'note' => 'Cộng/trừ; tổng tối đa 2.000.000.000'),
+                'field' => 'experience_num', 'min' => 0, 'max' => self::MAX_RESOURCE, 'note' => 'Cộng/trừ; tổng tối đa 9.007.199.254.740.991'),
             array('key' => 'prestige', 'group' => 'resource', 'label' => 'Danh vọng', 'route' => 1, 'kind' => 'delta',
-                'field' => 'prestige_num', 'min' => 0, 'max' => 2000000000, 'note' => 'Cộng/trừ; tổng tối đa 2.000.000.000'),
+                'field' => 'prestige_num', 'min' => 0, 'max' => self::MAX_RESOURCE, 'note' => 'Cộng/trừ; tổng tối đa 9.007.199.254.740.991'),
+            array('key' => 'execution', 'group' => 'resource', 'label' => 'Lực hoạt động', 'route' => 1, 'kind' => 'delta',
+                'field' => 'cur_execution', 'min' => 0, 'max' => self::MAX_RESOURCE, 'note' => 'Cộng/trừ; tổng tối đa 9.007.199.254.740.991'),
             array('key' => 'vip', 'group' => 'resource', 'label' => 'VIP', 'route' => 1, 'kind' => 'set',
                 'field' => 'vip', 'min' => 0, 'max' => 12, 'note' => 'Đặt cấp VIP (0 đến 12)'),
             // Xu của tài khoản portal (account.dj, DB web): đồng bộ qua PDO, không gọi lcserver; min/max là lượng mỗi lần.
@@ -226,8 +229,9 @@ class Actions
         if (is_int($v)) {
             return abs($v) <= self::MAX_ABS ? $v : null;
         }
-        if (is_string($v) && preg_match('/^-?[0-9]{1,12}$/', trim($v))) {
-            return (int)trim($v);
+        if (is_string($v) && preg_match('/^-?[0-9]{1,16}$/', trim($v))) {
+            $n = (int)trim($v);
+            return abs($n) <= self::MAX_ABS ? $n : null;
         }
         return null;
     }

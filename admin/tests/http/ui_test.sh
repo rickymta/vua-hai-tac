@@ -53,8 +53,8 @@ done
 for pat in 'kind=categories' 'grant_ride' 'Cấp thẳng' 'kind=grant' grant_title; do
   if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
 done
-case "$INDEX" in *'app.js?v=20261206e'*) echo "PASS index.html có app.js?v=20261206e";; *) echo "FAIL index.html thiếu app.js?v=20261206e"; FAIL=1;; esac
-case "$INDEX" in *'app.css?v=20261206e'*) echo "PASS index.html có app.css?v=20261206e";; *) echo "FAIL index.html thiếu app.css?v=20261206e"; FAIL=1;; esac
+case "$INDEX" in *'app.js?v=20261207a'*) echo "PASS index.html có app.js?v=20261207a";; *) echo "FAIL index.html thiếu app.js?v=20261207a"; FAIL=1;; esac
+case "$INDEX" in *'app.css?v=20261207a'*) echo "PASS index.html có app.css?v=20261207a";; *) echo "FAIL index.html thiếu app.css?v=20261207a"; FAIL=1;; esac
 
 # cú pháp JS
 if command -v node >/dev/null 2>&1; then

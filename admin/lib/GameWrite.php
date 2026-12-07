@@ -4,7 +4,7 @@ require_once dirname(__FILE__) . '/Rpcfw.php';
 // Mọi thao tác ghi vào game đi qua lcserver (asyncExecuteRequest), không bao giờ qua PDO.
 class GameWrite
 {
-    private static $userFields = array('belly_num', 'gold_num', 'experience_num', 'prestige_num', 'vip');
+    private static $userFields = array('belly_num', 'gold_num', 'experience_num', 'prestige_num', 'cur_execution', 'vip');
 
     public static function modifyUser($uid, $field, $delta)
     {

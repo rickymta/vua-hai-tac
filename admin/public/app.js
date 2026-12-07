@@ -551,8 +551,9 @@
 
   function parseIntStrict(s) {
     s = String(s).trim();
-    if (!/^-?[0-9]{1,12}$/.test(s)) { return null; }
-    return parseInt(s, 10);
+    if (!/^-?[0-9]{1,16}$/.test(s)) { return null; }
+    var n = parseInt(s, 10);
+    return Math.abs(n) <= 9007199254740991 ? n : null;
   }
 
   function rangeText(def) {

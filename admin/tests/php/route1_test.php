@@ -77,20 +77,6 @@ function test_audit_written()
     t_assert_true((int)$st->fetchColumn() >= 2, 'có dòng result=ok');
 }
 
-function test_clamp_upper()
-{
-    $orig = Readers::user(T_UID, 'belly_num');
-    t_finally(function () use ($orig) {
-        $r = t_run_action('belly', 2000000000);
-        t_assert_true($r['ok'], 'ok: ' . $r['message']);
-        t_assert_eq(2000000000, $r['after'], 'cắt về giới hạn');
-        t_assert_eq(true, $r['clamped'], 'clamped');
-        t_assert_true(strpos($r['message'], 'Đã cắt về giới hạn') !== false, 'message báo cắt');
-    }, function () use ($orig) {
-        t_restore('belly_num', $orig);
-    });
-}
-
 function test_clamp_lower()
 {
     $orig = Readers::user(T_UID, 'gold_num');
@@ -180,7 +166,7 @@ function test_all_definitions()
         }
         $keys[] = $a['key'];
     }
-    foreach (array('belly', 'gold', 'experience', 'prestige', 'vip') as $k) {
+    foreach (array('belly', 'gold', 'experience', 'prestige', 'execution', 'vip') as $k) {
         t_assert_true(in_array($k, $keys), 'có ' . $k);
     }
 }
@@ -206,20 +192,80 @@ function test_clamp_delta_pure()
     t_assert_eq(7, Actions::clampDelta(7, 0, 1000), 'delta 0 thường');
 }
 
-function test_gold_clamp_live()
+function test_resource_definitions_max()
+{
+    foreach (array('belly', 'gold', 'experience', 'prestige', 'execution') as $k) {
+        $d = Actions::find($k);
+        t_assert_true($d !== null, 'có định nghĩa ' . $k);
+        t_assert_eq(9007199254740991, $d['max'], 'max ' . $k);
+        t_assert_eq(9007199254740991, Actions::MAX_RESOURCE, 'MAX_RESOURCE');
+        t_assert_eq('resource', $d['group'], 'group ' . $k);
+        t_assert_eq('Cộng/trừ; tổng tối đa 9.007.199.254.740.991', $d['note'], 'note ' . $k);
+    }
+    $e = Actions::find('execution');
+    t_assert_eq('Lực hoạt động', $e['label'], 'nhãn execution');
+    t_assert_eq('cur_execution', $e['field'], 'field execution');
+    t_assert_eq(1, $e['route'], 'route execution');
+    t_assert_eq('delta', $e['kind'], 'kind execution');
+    t_assert_eq(0, $e['min'], 'min execution');
+    $order = array();
+    foreach (Actions::all() as $a) {
+        $order[] = $a['key'];
+    }
+    t_assert_eq(array_search('prestige', $order) + 1, array_search('execution', $order), 'execution ngay sau prestige');
+}
+
+function test_big_numbers_pure()
+{
+    t_assert_eq(3399322122, Actions::clampDelta(2199322122, 1200000000, Actions::MAX_RESOURCE), 'clampDelta số lớn');
+    t_assert_eq(9007199254740991, Actions::parseInt('9007199254740991'), 'parse số lớn dạng chuỗi');
+    t_assert_eq(9007199254740991, Actions::parseInt(9007199254740991), 'parse số lớn dạng int');
+    t_assert_eq(null, Actions::parseInt('9007199254740992'), 'vượt khoảng (chuỗi)');
+    t_assert_eq(null, Actions::parseInt(9007199254740992), 'vượt khoảng (int)');
+    t_assert_eq(null, Actions::parseInt('99999999999999999'), 'quá 16 chữ số');
+}
+
+function test_execution_live()
+{
+    $orig = Readers::user(T_UID, 'cur_execution');
+    t_assert_true(is_int($orig), 'đọc được cur_execution');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('execution', 1);
+        t_assert_true($r['ok'], 'cộng ok: ' . $r['message']);
+        t_assert_eq($orig + 1, $r['after'], 'after = before + 1');
+        t_assert_eq($orig + 1, t_pdo_value('cur_execution'), 'PDO khớp');
+        $r = t_run_action('execution', -1);
+        t_assert_true($r['ok'], 'trừ ok: ' . $r['message']);
+        t_assert_eq($orig, $r['after'], 'về giá trị gốc');
+    }, function () use ($orig) {
+        t_restore('cur_execution', $orig);
+    });
+}
+
+function test_gold_over_int32_live()
 {
     $orig = Readers::user(T_UID, 'gold_num');
     t_finally(function () use ($orig) {
-        $r = t_run_action('gold', 214748364 + 5 - $orig);
-        t_assert_true($r['ok'], 'ok: ' . $r['message']);
-        t_assert_eq(true, $r['clamped'], 'clamped');
-        t_assert_eq(214748364, $r['after'], 'after = max');
-        t_assert_eq(214748364, t_pdo_value('gold_num'), 'PDO khớp');
-        t_assert_eq(214748364, Readers::user(T_UID, 'gold_num'), 'Readers khớp');
+        $r = t_run_action('gold', 3000000000);
+        t_assert_true($r['ok'], 'cộng ok: ' . $r['message']);
+        t_assert_eq($orig + 3000000000, $r['after'], 'after vượt 2^31');
+        t_assert_eq($orig + 3000000000, t_pdo_value('gold_num'), 'PDO khớp');
+        $r = t_run_action('gold', -3000000000);
+        t_assert_true($r['ok'], 'trừ ok: ' . $r['message']);
+        t_assert_eq($orig, $r['after'], 'về giá trị gốc');
     }, function () use ($orig) {
         t_restore('gold_num', $orig);
     });
     t_assert_eq($orig, Readers::user(T_UID, 'gold_num'), 'đã trả gold về gốc');
+}
+
+function test_out_of_range_rejected()
+{
+    $n = t_audit_count('gold');
+    $r = t_run_action('gold', '9007199254740992');
+    t_assert_eq(false, $r['ok'], 'ok=false');
+    t_assert_eq('Số lượng phải là số nguyên', $r['message'], 'message');
+    t_assert_eq($n + 1, t_audit_count('gold'), 'một dòng nhật ký lỗi');
 }
 
 function t_last_audit($action)
@@ -333,4 +379,4 @@ register_shutdown_function('t_cleanup_audit');
 t_run(array('test_all_definitions', 'test_modifyuser_rejects_bad_field', 'test_waitfor_times_out', 'test_delta_applied_pure',
     'test_error_before_send_not_unconfirmed', 'test_unconfirmed_on_timeout', 'test_exception_after_send_is_unconfirmed',
     'test_unknown_uid_rejected', 'test_validation_errors_audited', 'test_zero_change_no_call',
-    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_upper', 'test_clamp_lower', 'test_vip_set', 'test_clamp_delta_pure', 'test_gold_clamp_live'));
+    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_lower', 'test_vip_set', 'test_clamp_delta_pure', 'test_resource_definitions_max', 'test_big_numbers_pure', 'test_execution_live', 'test_gold_over_int32_live', 'test_out_of_range_rejected'));
