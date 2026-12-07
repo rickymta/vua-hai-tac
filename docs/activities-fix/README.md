@@ -121,7 +121,54 @@ File mới hoặc đã đổi, đã ghi cả vào `source/home/pirate/rpcfw/` l�
 ## Việc còn lại / theo dõi
 
 - **Bảng `t_lucky_pointer`** mới chỉ được tạo trên volume DB hiện tại. Nếu khởi tạo DB mới từ đầu thì phải chạy lại `module/luckypointer/doc/t_lucky_pointer.sql`.
-- **Vòng quay kinh nghiệm** (`roulette`, `ExperiencePlate.swf`) chép từ cùng mã nên có y hệt lỗi `batch` và lỗi tràn `int` phía client. Chưa sửa vì nằm ngoài phạm vi.
+- **Vòng quay kinh nghiệm**: đã sửa ngày 2026-12-07, xem mục bên dưới.
+- **Bảng `t_exp_roulette`** cũng chỉ có trên volume DB hiện tại; DB mới phải chạy `module/roulette/doc/t_exp_roulette.sql`.
 - **`RollPrestigeProxy.tempPrestige:int`** tràn số khi danh vọng vượt 2^31: HUD tài khoản test hiện số âm. uid 25600 có khoảng 104 triệu danh vọng nên chưa bị. Đây thuộc phần "bỏ giới hạn tài nguyên".
 - **Vòng quay danh vọng không reset `freecount`/`count` theo ngày**, vì bảng không có cột thời gian; giữ nguyên như bản gốc.
 - **Tài khoản test 25601** đang ở cấp 55 (trước đó là cấp 1).
+
+## 5. Vòng quay kinh nghiệm (`roulette`, `ExperiencePlate.swf`), 2026-12-07
+
+Tên trong game: "Vòng quay K.nghiệm" (`experienceplate.15`). Client gọi `roulette.getInitInfo/start/recieveExp/batch`.
+
+### Nguyên nhân
+
+Khác với luckypointer và pachinko, `RouletteLogic` không phải stub mà là bản chép từ Vòng quay danh vọng, nên mang cùng các lỗi:
+
+- **Nút bị ẩn.** `SpecialButtonMediator.checkExperiencePlate` đọc `roulette.xml` bằng `children()[0]`. Dòng đầu có `closeTime="20181001100000"` (dòng thứ hai mới là 2099), nên nút không hiện. Log không có lần gọi `roulette.*` nào trước khi sửa.
+- **`batch`** tính `500 * ($num - freecount)`. Khi số lượt nhỏ hơn số lượt miễn phí thì kết quả âm, `subGold` ném `sys` và client treo.
+- **Lượt không làm mới.** Mỗi người có cố định 10 lượt miễn phí và 100 lượt vàng, không reset theo ngày, không theo `vip.xml`. Trong `t_roulette` có 53 dòng, nhiều người đã kẹt ở 0/0 vĩnh viễn.
+- **Cột `tinyint unsigned`.** `count` có thể xuống âm, gây lỗi DB sau khi `user->update()` đã trừ vàng.
+- **Thiếu kiểm tra.** `start` không chặn trường hợp hết lượt hoặc còn ô chưa lĩnh. `recieveExp` khi `areaid = 0` vẫn trừ vàng nhưng cộng 0 kinh nghiệm.
+- **Client tràn số.** `ExperiencePlateBatchMediator.correctionValue` có cùng lỗi tràn `int` (`_loc8_ = gold_num + 500*free`) như RollPrestige. Với hơn 2^31 vàng, ô số lượt "May mắn lớn" bị ép về 0.
+
+### Đã sửa
+
+Viết lại theo `roulette.xml` và `vip.xml@rouletteTimes`, cấu hình nằm ngay trong lớp:
+- **Lượt mỗi ngày theo VIP**, reset lúc 4h (`Util::isSameDay`): VIP0 có 0 lượt miễn phí và 10 lượt vàng; VIP1–4 có 1 và 10; VIP5–8 có 1 và 15; VIP9 trở lên có 1 và 20. Server trả `count` = số lượt vàng còn lại.
+- **`start`:** dùng lượt miễn phí trước, sau đó mất 500 vàng (`gold`). Chọn ô `areaid` 1..8 ngẫu nhiên đều, như bản gốc. Từ chối khi hết lượt, đang có ô chưa lĩnh, hoặc thiếu vàng.
+- **`recieveExp(type)`:** kinh nghiệm = (cấp nhân vật chính + 130) × 2 × `addTime[areaid]` × type/10000. Thu thêm `timesGold`: ×1 miễn phí, ×2 900, ×3 1.800, ×4 2.400. Từ chối khi không có ô để lĩnh.
+- **`batch(type, num)`:** dùng lượt miễn phí trước. Vàng = lượt vàng × 500 + num × `timesGold[type]`, đúng công thức client hiển thị. Không đụng tới ô đang chờ lĩnh.
+- **Kiểm tra trước, ghi sau:** kiểm tra tham số, lượt và vàng; `subGold` chạy trước khi cộng kinh nghiệm. Server luôn trả `usefree = false` để client luôn kiểm tra đủ vàng trước khi lĩnh bội số.
+- **Trạng thái** lưu ở bảng mới `t_exp_roulette` (`module/roulette/doc/t_exp_roulette.sql`, đã tạo trong `pirate20002`). Bảng cũ `t_roulette` chỉ được đọc một lần, để mang theo ô chưa lĩnh.
+- **Client `roulette.xml`:** đổi `closeTime` dòng đầu thành `20991001100000` (bằng `docs/activities-events/xmls_replace.py`, chỉ đổi file này). `xmls.txt` mới có md5 `2b698438…`, đã chép lên repo, vht-web và vht-logic.
+- **Client module:** thêm `ruffle/module-patches/ExperiencePlate/experienceplate/mediator/ExperiencePlateBatchMediator.as`, đổi `_loc8_` sang `Number` và thêm biến `cnt` thay cho việc gán lại `param1`, giống RollPrestige. Build bằng `sh ruffle/build_modules.sh ExperiencePlate` ra `ruffle/patched/modules/ExperiencePlate.swf` (md5 `65498664…`), đã chép lên vht-web và vht-logic.
+
+### Kiểm thử (uid 25601, VIP12, cấp 55, lúc đang offline)
+
+CLI (gọi `RouletteLogic` trực tiếp, đối chiếu DB):
+- `getInitInfo`: 1 lượt miễn phí, 20 lượt vàng.
+- `start` miễn phí rồi `recieveExp(10000)`: được 33.300 kinh nghiệm (ô 5: 370 × 90), 0 vàng.
+- `start` bằng vàng rồi `recieveExp(30000)`: trừ 500 + 1.800, được 88.800 (370 × 80 × 3).
+- `batch(20000,3)`: trừ 4.200 (3×500 + 3×900).
+- Bị từ chối đúng (`fake`, không ghi gì): `start` khi còn ô chưa lĩnh, `recieveExp` khi không có ô, `batch` với num = 0, type sai, hoặc vượt số lượt.
+- Đặt `refresh_time` về hôm trước: có lại 1 lượt miễn phí và 20 lượt vàng. Sau đó `batch(10000,2)` gồm 1 miễn phí + 1 vàng, trừ đúng 500.
+
+Trình duyệt tích hợp (Ruffle, tportal1):
+- Nút "Vòng quay K.nghiệm" hiện sau khi sửa `roulette.xml`.
+- Mở nút thì hiện cửa sổ lĩnh ô đang chờ (33.300). "Lĩnh gấp 2 lần" hỏi 900 vàng và hiện "Bạn đã lĩnh được 66600 k.nghiệm".
+- Start bằng vàng (hỏi 500): bánh xe dừng ở 25.900, khớp `areaid:3` trong log. Lĩnh ×1 miễn phí.
+- "May mắn lớn" ×3, 5 lượt: client hiện "tiêu 11500 vàng", không còn tràn số với 2,3 tỷ vàng. Server ghi `batch type:30000 num:5 exp:488400 costgold:11500`.
+- DB sau đó: vàng giảm đúng 900 + 500 + 11.500, `gold_times` = 7.
+
+Sao lưu bản gốc: `_backups/expplate-fix-20261207/` (`module/roulette/…`, `modules/ExperiencePlate.swf`, `xmls.txt.before`).
