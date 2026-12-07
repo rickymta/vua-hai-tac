@@ -494,19 +494,23 @@ class Actions
         }
         $before = self::unreadMails($uid);
         $mails = 0;
+        $subj = trim((string)$subject);
+        if ($subj === '') {
+            $subj = MailSender::DEFAULT_SUBJECT;
+        }
         try {
             // Kiểm tra toàn bộ trước khi tạo bất kỳ vật phẩm nào.
             foreach ($sends as $s) {
-                MailSender::validate($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $s);
+                MailSender::validate($subj, $content, $s);
             }
             foreach ($sends as $s) {
                 if (MailSender::hasDress($s)) {
                     // Thời trang: tạo vật phẩm trong luồng người chơi (đường 3), xác nhận bằng đọc lại số thư chưa đọc.
-                    $clean = MailSender::validate($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $s);
+                    $clean = MailSender::validate($subj, $content, $s);
                     $expect = MailSender::mailCount($clean);
                     $base = self::unreadMails($uid);
                     self::markSent($before);
-                    GameWrite::callAdmin($uid, 'sendItems', array($subject === '' ? MailSender::DEFAULT_SUBJECT : trim($subject), $content, $clean));
+                    GameWrite::callAdmin($uid, 'sendItems', array($subj, $content, $clean));
                     self::afterSend();
                     $ok = self::waitExact(function () use ($uid, $base, $expect) {
                         return self::unreadMails($uid) >= $base + $expect;

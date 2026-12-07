@@ -254,6 +254,16 @@ function test_dress_exception_after_send_is_unconfirmed()
     });
 }
 
+function test_dress_blank_subject_uses_default()
+{
+    // Tiêu đề chỉ có khoảng trắng: đường thời trang dùng tiêu đề mặc định như đường thường.
+    $d0 = t_mail_count('Quà từ quản trị viên');
+    $r = Actions::run(T_UID, 'send_items', array('subject' => '   ', 'content' => 'c',
+        'items' => array(array('id' => 2100001, 'qty' => 1))), T_ADMIN, '127.0.0.1');
+    t_assert_true($r['ok'], 'ok: ' . $r['message']);
+    t_assert_eq($d0 + 1, t_mail_count('Quà từ quản trị viên'), 'thư thời trang có tiêu đề mặc định');
+}
+
 function test_has_dress()
 {
     t_assert_true(MailSender::hasDress(array(2100001 => 1, 120015 => 1)), 'có thời trang');
@@ -275,4 +285,4 @@ t_run(array('test_definitions', 'test_send_one_item', 'test_split_into_mails', '
     'test_unknown_template_rejected', 'test_default_subject', 'test_action_send_items', 'test_action_over_limit_logged',
     'test_action_pack_gem_lv8', 'test_action_pack_default_and_bad_stacks',
     'test_has_dress', 'test_dress_send_direct_is_unsafe_and_action_uses_player_thread', 'test_action_send_dress',
-    'test_action_send_dress_mixed_and_plain_unchanged', 'test_dress_exception_after_send_is_unconfirmed'));
+    'test_action_send_dress_mixed_and_plain_unchanged', 'test_dress_exception_after_send_is_unconfirmed', 'test_dress_blank_subject_uses_default'));

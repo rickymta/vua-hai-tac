@@ -7,6 +7,7 @@ import json
 import collections
 import io
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,7 +49,15 @@ def load_btstore():
     cmd = [PHP]
     if os.path.isfile(PHP_INI):
         cmd += ['-c', PHP_INI]
-    out = subprocess.check_output(cmd + [here])
+    out = None
+    for attempt in range(3):  # PHP CLI thỉnh thoảng thoát 254 không có đầu ra
+        try:
+            out = subprocess.check_output(cmd + [here])
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+            time.sleep(1)
     return json.loads(out.decode('utf-8'), object_pairs_hook=collections.OrderedDict)
 
 
