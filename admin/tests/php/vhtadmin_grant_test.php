@@ -158,12 +158,61 @@ function test_vhtadmin_rejects_bad_input()
     }
 }
 
+// id phải là số nguyên thật: "1e2", "2.5", 3.0, " 1", true không được cắt thành id khác. Mọi giá trị dưới đây nếu bị
+// intval sẽ thành thú cưỡi 1/2/3 (người chơi luôn có), nên kể cả khi hàm còn lỗi thì cũng chỉ trả 'exists', không ghi gì.
+function test_vhtadmin_strict_id()
+{
+    Rpcfw::boot();
+    $g = Readers::grants(T_UID);
+    foreach (array(1, 2, 3) as $r) {
+        t_assert_true(in_array($r, $g['ride'], true), 'uid ' . T_UID . ' có sẵn thú cưỡi ' . $r);
+    }
+    $o = new VhtAdmin();
+    foreach (array('1e2', '2.5', 3.0, ' 1', '1 ', '+1', '0x1', true, array(1), null) as $bad) {
+        try {
+            $ret = $o->grant(T_UID, 'ride', $bad);
+            $msg = 'không ném (trả ' . var_export($ret, true) . ')';
+        } catch (Exception $e) {
+            $msg = $e->getMessage();
+        }
+        t_assert_eq('fake', $msg, 'grant ride id ' . var_export($bad, true) . ' ném fake');
+    }
+    t_assert_eq($g['ride'], Readers::grants(T_UID)['ride'], 'không đổi thú cưỡi');
+}
+
+// Cấp danh hiệu không được gửi thông báo toàn máy chủ: mã của VhtAdmin::grant (bản game đang chạy, nạp qua
+// Classes.def.php) không gọi EnAchievements::addNewTitle / ChatTemplate / sendBroadCast, mà ghi qua AchievementsDao.
+function t_assert_title_no_broadcast()
+{
+    Rpcfw::boot();
+    $m = new ReflectionMethod('VhtAdmin', 'grant');
+    $lines = file($m->getFileName());
+    $src = implode('', array_slice($lines, $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
+    // Bỏ chú thích để chỉ xét mã chạy thật.
+    $code = preg_replace('#//[^\n]*#', '', $src);
+    foreach (array('EnAchievements::addNewTitle', 'ChatTemplate', 'sendBroadCast', 'sendTitleGet', 'ChatLogic') as $bad) {
+        t_assert_true(strpos($code, $bad) === false, 'VhtAdmin::grant (' . $m->getFileName() . ') không gọi ' . $bad);
+    }
+    t_assert_true(strpos($code, 'AchievementsDao::addNewTitle($uid, $id)') !== false,
+        'VhtAdmin::grant ghi danh hiệu qua AchievementsDao::addNewTitle($uid, $id)');
+}
+
+function test_title_no_broadcast()
+{
+    t_assert_title_no_broadcast();
+}
+
 // ride / decoration / title: cấp id chưa có, rồi cấp lại bị chặn "đã có".
+
 function t_grant_unique($type)
 {
     $label = t_labels();
     $label = $label[$type];
     $key = 'grant_' . $type;
+    if ($type === 'title') {
+        // Chặn trước: mã còn gửi thông báo thì không cấp danh hiệu nào.
+        t_assert_title_no_broadcast();
+    }
     $g = Readers::grants(T_UID);
     $id = null;
     $name = null;
@@ -264,21 +313,41 @@ function test_grant_copet()
     t_grant_pet('copet');
 }
 
-// Người chơi chưa có thuyền (chưa xây phòng pet): bị chặn trước khi gọi lcserver, không tạo dữ liệu.
+// Số lần lcserver đã chạy vhtadmin.grant (mỗi lần chạy có một dòng NOTICE trong rpc.log).
+function t_rpc_grant_count()
+{
+    $out = array();
+    exec('grep -c "method:vhtadmin.grant" /home/pirate/rpcfw/log/rpc.log', $out);
+    return isset($out[0]) ? (int)$out[0] : 0;
+}
+
+// Người chơi chưa có thuyền (chưa xây phòng pet): bị chặn ở admin trước khi gửi lệnh, không ghi gì vào game.
+// Chọn tài khoản rõ ràng không dùng: uid >= 20000 (bỏ tài khoản hệ thống như lính gác đấu trường), không đăng nhập
+// hơn một năm, đang offline, và không bao giờ là uid 25600 (tài khoản của người dùng).
 function test_pet_no_room()
 {
     $uid = (int)Db::game()->query('SELECT uid FROM t_user WHERE dtime = ' . Players::DTIME_NOT_DEL
-        . ' AND uid NOT IN (SELECT uid FROM t_sailboat) LIMIT 1')->fetchColumn();
+        . ' AND uid >= 20000 AND uid NOT IN (' . T_UID . ', 25600)'
+        . ' AND last_login_time < UNIX_TIMESTAMP() - 365 * 86400'
+        . ' AND uid NOT IN (SELECT uid FROM t_sailboat) ORDER BY last_login_time, uid LIMIT 1')->fetchColumn();
     if ($uid <= 0) {
-        echo "  (bỏ qua: không có người chơi nào chưa có thuyền)\n";
+        echo "  (bỏ qua: không có tài khoản cũ nào chưa có thuyền)\n";
         return;
     }
+    t_assert_true($uid !== 25600 && $uid !== T_UID, 'không dùng uid 25600 hay uid thử');
+    $o = Players::online(array($uid));
+    t_assert_eq(false, $o[$uid], 'uid ' . $uid . ' đang offline');
+    echo "  (uid chưa có thuyền: $uid; chỉ kiểm bị chặn, không ghi gì)\n";
     $g = Readers::grants($uid);
     t_assert_eq(0, $g['pet']['room'], 'uid ' . $uid . ' chưa có phòng pet');
+    $rpc = t_rpc_grant_count();
     $cat = Catalog::grants('pet');
     t_refused('grant_pet', array('id' => $cat[0]['id']), 'Người chơi chưa xây phòng pet', $uid);
     $cat = Catalog::grants('copet');
     t_refused('grant_copet', array('id' => $cat[0]['id']), 'Người chơi chưa xây phòng pet', $uid);
+    usleep(1500000);
+    t_assert_eq($rpc, t_rpc_grant_count(), 'lcserver không chạy vhtadmin.grant nào');
+    t_assert_eq($g, Readers::grants($uid), 'dữ liệu của uid ' . $uid . ' không đổi');
 }
 
 function t_cleanup_audit()
@@ -288,5 +357,6 @@ function t_cleanup_audit()
 
 register_shutdown_function('t_cleanup_audit');
 t_run(array('test_definitions', 'test_readers_shape', 'test_input_refused', 'test_vhtadmin_rejects_bad_input',
+    'test_vhtadmin_strict_id', 'test_title_no_broadcast',
     'test_grant_ride', 'test_grant_decoration', 'test_grant_title', 'test_grant_pet', 'test_grant_copet',
     'test_pet_no_room'));

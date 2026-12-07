@@ -618,7 +618,8 @@ class VhtAdmin
         $this->guard($uid);
         self::requireString($type);
         $uid = intval($uid);
-        if (!isset(self::$grantTables[$type]) || !is_numeric($id)) {
+        // id chỉ nhận số nguyên thật (int, hoặc chuỗi toàn chữ số): "1e2", "7.9", " 7" bị từ chối, không cắt thành id khác.
+        if (!isset(self::$grantTables[$type]) || !(is_int($id) || (is_string($id) && preg_match('/^[0-9]+$/', $id)))) {
             Logger::warning('vhtadmin.grant: invalid type %s or id %s', $type, var_export($id, true));
             throw new Exception('fake');
         }
@@ -663,8 +664,10 @@ class VhtAdmin
                 if (AchievementsDao::getTitleByID($uid, $id) !== false) {
                     return 'exists';
                 }
-                // Hàm của game: thêm dòng t_user_title cho uid của phiên (và gửi thông báo nếu danh hiệu có msg).
-                EnAchievements::addNewTitle($id);
+                // Ghi đúng dòng t_user_title mà EnAchievements::addNewTitle ghi (insertOrUpdate, is_show 0, status 1), nhưng
+                // KHÔNG gửi thông báo toàn máy chủ (EnAchievements::addNewTitle gọi ChatTemplate::sendTitleGet khi danh hiệu
+                // có msg). Danh sách danh hiệu game đọc thẳng từ DB (AchievementsDao::getTitles), không cần sửa phiên.
+                AchievementsDao::addNewTitle($uid, $id);
                 return 'ok';
         }
         throw new Exception('fake');
