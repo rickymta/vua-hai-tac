@@ -512,6 +512,7 @@
     if (def.key === 'gold') { return known(p.gold_num); }
     if (def.key === 'experience') { return known(p.experience_num); }
     if (def.key === 'prestige') { return known(p.prestige_num); }
+    if (def.key === 'execution') { return known(p.cur_execution); }
     if (def.key === 'vip') { return known(p.vip); }
     if (def.key === 'xu') {
       // portal null: người chơi không có tài khoản portal -> khoá nút (closed) và báo riêng (noPortal).
@@ -653,7 +654,7 @@
         h('div', { class: 'col-lg-4' }, [h('div', { class: 'card' }, [h('div', { class: 'card-header' }, [h('h3', { class: 'card-title', text: 'Thông tin' })]), kv([
           ['uid', String(p.uid)], ['Nhân vật', p.uname], ['Tài khoản', p.account || '—'], ['Cấp tướng chính', fmt(p.level), 1],
           ['VIP', fmt(p.vip), 1], ['Bạc', fmt(p.belly_num), 1], ['Vàng', fmt(p.gold_num), 1],
-          ['Kinh nghiệm', fmt(p.experience_num), 1], ['Danh vọng', fmt(p.prestige_num), 1],
+          ['Kinh nghiệm', fmt(p.experience_num), 1], ['Danh vọng', fmt(p.prestige_num), 1], ['Lực hoạt động', fmt(p.cur_execution), 1],
           ['Cấp tinh bàn', p.levels && p.levels.astrolabe === null ? 'Chưa mở' : fmt(p.levels ? p.levels.astrolabe : null), 1],
           ['Sao tầm bảo', starText(p.stars ? p.stars.treasure : undefined)], ['Sao chế đồ', starText(p.stars ? p.stars.smelting : undefined)],
           ['Đăng nhập cuối', p.last_login_time ? fmtTime(p.last_login_time) : 'Chưa từng'], ['Online', p.online ? 'Có' : 'Không']

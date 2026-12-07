@@ -218,6 +218,8 @@ function test_resource_definitions_max()
 function test_big_numbers_pure()
 {
     t_assert_eq(3399322122, Actions::clampDelta(2199322122, 1200000000, Actions::MAX_RESOURCE), 'clampDelta số lớn');
+    t_assert_eq(Actions::MAX_RESOURCE, Actions::clampDelta(Actions::MAX_RESOURCE - 5, 10, Actions::MAX_RESOURCE), 'chạm trần MAX_RESOURCE');
+    t_assert_eq(Actions::MAX_RESOURCE, Actions::clampDelta(Actions::MAX_RESOURCE, Actions::MAX_RESOURCE, Actions::MAX_RESOURCE), 'đã ở trần, cộng thêm: giữ nguyên');
     t_assert_eq(9007199254740991, Actions::parseInt('9007199254740991'), 'parse số lớn dạng chuỗi');
     t_assert_eq(9007199254740991, Actions::parseInt(9007199254740991), 'parse số lớn dạng int');
     t_assert_eq(null, Actions::parseInt('9007199254740992'), 'vượt khoảng (chuỗi)');
@@ -257,6 +259,22 @@ function test_gold_over_int32_live()
         t_restore('gold_num', $orig);
     });
     t_assert_eq($orig, Readers::user(T_UID, 'gold_num'), 'đã trả gold về gốc');
+}
+
+// Đẩy Lực hoạt động lên đúng trần rồi trả về gốc (cột BIGINT UNSIGNED, trả về bằng delta chính xác).
+function test_execution_clamp_live()
+{
+    $orig = Readers::user(T_UID, 'cur_execution');
+    t_finally(function () use ($orig) {
+        $r = t_run_action('execution', Actions::MAX_RESOURCE - 5 - $orig + 10);
+        t_assert_true($r['ok'], 'ok: ' . $r['message']);
+        t_assert_eq(true, $r['clamped'], 'clamped');
+        t_assert_eq(Actions::MAX_RESOURCE, $r['after'], 'after = trần');
+        t_assert_eq(Actions::MAX_RESOURCE, Readers::user(T_UID, 'cur_execution'), 'Readers khớp');
+    }, function () use ($orig) {
+        t_restore('cur_execution', $orig);
+    });
+    t_assert_eq($orig, Readers::user(T_UID, 'cur_execution'), 'đã trả cur_execution về gốc');
 }
 
 function test_out_of_range_rejected()
@@ -379,4 +397,4 @@ register_shutdown_function('t_cleanup_audit');
 t_run(array('test_all_definitions', 'test_modifyuser_rejects_bad_field', 'test_waitfor_times_out', 'test_delta_applied_pure',
     'test_error_before_send_not_unconfirmed', 'test_unconfirmed_on_timeout', 'test_exception_after_send_is_unconfirmed',
     'test_unknown_uid_rejected', 'test_validation_errors_audited', 'test_zero_change_no_call',
-    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_lower', 'test_vip_set', 'test_clamp_delta_pure', 'test_resource_definitions_max', 'test_big_numbers_pure', 'test_execution_live', 'test_gold_over_int32_live', 'test_out_of_range_rejected'));
+    'test_belly_minus_then_plus', 'test_audit_written', 'test_clamp_lower', 'test_vip_set', 'test_clamp_delta_pure', 'test_resource_definitions_max', 'test_big_numbers_pure', 'test_execution_live', 'test_gold_over_int32_live', 'test_execution_clamp_live', 'test_out_of_range_rejected'));

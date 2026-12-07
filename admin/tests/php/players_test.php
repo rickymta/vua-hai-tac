@@ -123,6 +123,8 @@ function test_detail_extra_values()
     $d = Players::detail(20400);
     t_assert_eq(t_pdo_int('SELECT experience_num FROM t_user WHERE uid = ?', array(20400)), $d['experience_num'], 'experience_num');
     t_assert_eq(t_pdo_int('SELECT prestige_num FROM t_user WHERE uid = ?', array(20400)), $d['prestige_num'], 'prestige_num');
+    t_assert_true(is_int($d['cur_execution']), 'cur_execution là số nguyên');
+    t_assert_eq(t_pdo_int('SELECT cur_execution FROM t_user WHERE uid = ?', array(20400)), $d['cur_execution'], 'cur_execution khớp PDO');
     foreach (array('treasure', 'smelting') as $k) {
         t_assert_true(array_key_exists($k, $d['stars']), 'stars.' . $k);
         t_assert_true(is_array($d['stars'][$k]) && is_int($d['stars'][$k]['red']) && is_int($d['stars'][$k]['purple']),

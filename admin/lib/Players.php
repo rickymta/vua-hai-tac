@@ -172,6 +172,7 @@ class Players
         // (CData->noCache(), không select cột uid). null = người chơi chưa mở tính năng.
         $d['experience_num'] = Readers::user($uid, 'experience_num');
         $d['prestige_num'] = Readers::user($uid, 'prestige_num');
+        $d['cur_execution'] = Readers::user($uid, 'cur_execution');
         $d['stars'] = Readers::stars($uid);
         $d['levels'] = self::levels($uid);
         // Thú cưỡi, trang trí, danh hiệu, pet chính/phụ đã có (thao tác "Cấp thẳng" kiểm trước và xác nhận bằng hàm này).
