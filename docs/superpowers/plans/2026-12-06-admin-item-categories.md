@@ -143,3 +143,22 @@
 - [ ] **Step 3:** Viết.
 - [ ] **Step 4:** `node --check admin/public/app.js`, `sync.sh`, `run.sh` PASS.
 - [ ] **Step 5: Chốt.** CHANGELOG, commit. Controller kiểm bằng trình duyệt (admin tạm, xoá sau).
+
+### Task 5: Nâng giới hạn tài nguyên và thêm Lực hoạt động
+
+Thêm sau khi duyệt kế hoạch (người dùng nhờ chạy tiếp mọi việc còn lại, qua phiên cha 2026-12-07). Phiên "Tài nguyên không giới hạn" đã đổi máy chủ: `t_user.gold_num, belly_num, prestige_num, experience_num, cur_execution` là `BIGINT UNSIGNED` (đã kiểm trên DB), `UserConf::GOLD_MAX, BELLY_MAX, PRESTIGE_MAX, EXPERIENCE_MAX, MAX_EXECUTION = 9007199254740991` (đã kiểm `conf/User.cfg.php`).
+
+**Files:**
+- Modify: `admin/lib/Actions.php`, `admin/lib/GameWrite.php`, `admin/public/app.js` (nếu có giới hạn số phía giao diện), `admin/public/index.html` (`?v=`), test liên quan trong `admin/tests/php/` và `admin/tests/http/action_test.sh`
+
+**Interfaces:**
+- Hằng `Actions::MAX_RESOURCE = 9007199254740991`. Thao tác `belly`, `gold`, `experience`, `prestige`: `max` = `MAX_RESOURCE`, note "Cộng/trừ; tổng tối đa 9.007.199.254.740.991".
+- Thao tác mới `execution` (group `resource`, nhãn "Lực hoạt động", route 1, kind `delta`, field `cur_execution`, min 0, max `MAX_RESOURCE`, cùng note), đặt ngay sau `prestige`. `GameWrite::$userFields` thêm `'cur_execution'`; `Readers::user` đọc được `cur_execution`.
+- Giới hạn đọc số đầu vào (`MAX_ABS`, hiện 100000000000) nâng lên `MAX_RESOURCE` để nhập được số lớn; số ngoài khoảng vẫn bị từ chối như cũ. Giao diện: số nhập lớn tới 9.007.199.254.740.991 không bị JS cắt hoặc làm tròn (giới hạn an toàn của JS là đúng 2^53-1).
+- `VIP`, xu portal, tài nguyên phụ (`MAX_SECONDARY`) giữ nguyên.
+
+- [ ] **Step 1: Test trước.** Định nghĩa `gold`/`belly`/`experience`/`prestige`/`execution` có `max === 9007199254740991`; `clampDelta(2199322122, 1200000000, Actions::MAX_RESOURCE) === 3399322122`; trên uid 20400: `execution` +1 rồi −1 → ok, `after` đúng, trả về như cũ; `gold` +3000000000 rồi −3000000000 (giá trị vượt 2^31) → ok, trả về như cũ; nhập 9007199254740992 → bị từ chối như số ngoài khoảng.
+- [ ] **Step 2:** Chạy, thấy FAIL.
+- [ ] **Step 3:** Viết.
+- [ ] **Step 4:** `node --check admin/public/app.js`, `sync.sh`, `run.sh` PASS.
+- [ ] **Step 5: Chốt.** CHANGELOG, commit. Controller kiểm thẻ "Vàng" và "Lực hoạt động" trên trình duyệt cùng lượt kiểm Task 4.
