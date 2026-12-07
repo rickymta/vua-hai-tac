@@ -1,0 +1,264 @@
+--- a/rpcfw/module/reward/Reward.class.php
++++ b/rpcfw/module/reward/Reward.class.php
+@@ -224,14 +224,17 @@
+ 	
+ 	public function dailyFillSign($date)
+ 	{
+-		RewardDailySignLogic::dailyFillSign($this->uid, $date);
+-		return 'ok';
++		return RewardDailySignLogic::dailyFillSign($this->uid, $date);
+ 	}
+ 	
+ 	public function dailySignReward($event, $step)
+ 	{
+-		$arrRet = array_merge(array('ret'=>'ok'), RewardDailySignLogic::dailySignReward($this->uid, $event, $step));
+-		return $arrRet;
++		$ret = RewardDailySignLogic::dailySignReward($this->uid, $event, $step);
++		if (!is_array($ret))
++		{
++			return 'err';
++		}
++		return array_merge(array('ret'=>'ok'), $ret);
+ 	}
+ 	
+ 	public function getHolidaysInfo()
+--- a/rpcfw/module/reward/rewardDailySign/RewardDailySignLogic.class.php
++++ b/rpcfw/module/reward/rewardDailySign/RewardDailySignLogic.class.php
+@@ -19,44 +19,48 @@
+ {
+ 	private static $arrField = array('uid', 'acc_sign_time', 'acc_fillsign_time', 'used_fill_sign_times', 'va_signInfo');
+ 	
+-	public static function get($uid)
++	const FILL_SIGN_GOLD = 50;   // vang moi lan bo sung (khop Signgold trong signDay.xml cua client)
++	const FILL_SIGN_MAX = 31;    // so lan bo sung toi da trong mot su kien (SupplyTimes)
++
++	/**
++	 * Tim su kien diem danh dang dien ra trong btstore REWARD_SIGNDAY.
++	 * @return array(id, data) hoac array(0, null) neu khong co su kien nao
++	 */
++	private static function getCurEvent()
+ 	{
+-		$info = self::get_($uid);
+-		$arrayDailySignGainInfo = btstore_get()->REWARD_SIGNDAY;
+ 		$curTime = Util::getTime();
+-		//Lay moc su kien
+-		foreach ($arrayDailySignGainInfo as $key => $value)
++		foreach (btstore_get()->REWARD_SIGNDAY as $key => $value)
+ 		{
+-			if ($curTime >= $value['begin'] && $curTime <= $value['end']) {
+-				$eventId=$key;
+-				$eventData=$value;
+-				break;
+-			}			
+-		}
+-		//kiem tra diem danh lan cuoi so voi su kien hien tai
+-			
+-		if ($info['acc_fillsign_time']!=0 && $info['acc_sign_time']!=0)
+-		{			
+-			
+-			if ($info['acc_sign_time'] < $eventData['begin'] || $info['acc_fillsign_time'] < $eventData['begin'])
++			if ($curTime >= $value['begin'] && $curTime <= $value['end'])
+ 			{
+-				$newInfo = array();
+-				$newInfo['va_signInfo']['oldsign']=$info['va_signInfo']['sign'];
+-				$newInfo['va_signInfo']['sign']=array();
+-				$newInfo['va_signInfo']['oldreward']=$info['va_signInfo']['reward'];
+-				$newInfo['va_signInfo']['reward']=array();
+-				$newInfo['used_fill_sign_times']=0;
+-				$newInfo['acc_sign_time']=0;
+-				$newInfo['acc_fillsign_time']=0;
+-				RewardDailySignDao::update($uid, $newInfo);
++				return array($key, $value);
+ 			}
+ 		}
+-		if (!empty($newInfo)) {
++		return array(0, null);
++	}
++
++	public static function get($uid)
++	{
++		$info = self::get_($uid);
++		list($eventId, $eventData) = self::getCurEvent();
++		//Lan diem danh (thuong hoac bo sung) cuoi cung thuoc su kien truoc thi chuyen sang su kien moi
++		$lastTime = max(intval($info['acc_sign_time']), intval($info['acc_fillsign_time']));
++		if (!empty($eventData) && $lastTime > 0 && $lastTime < $eventData['begin'])
++		{
++			$newInfo = array();
++			$newInfo['va_signInfo']['oldsign']=$info['va_signInfo']['sign'];
++			$newInfo['va_signInfo']['sign']=array();
++			$newInfo['va_signInfo']['oldreward']=$info['va_signInfo']['reward'];
++			$newInfo['va_signInfo']['reward']=array();
++			$newInfo['used_fill_sign_times']=0;
++			$newInfo['acc_sign_time']=0;
++			$newInfo['acc_fillsign_time']=0;
++			RewardDailySignDao::update($uid, $newInfo);
+ 			$info = $newInfo;
+ 		}
+ 		$arrRet['used_fill_sign_times'] = $info['used_fill_sign_times'];
+ 		$arrRet['va_signInfo'] = $info['va_signInfo'];
+-		return $arrRet;		
++		return $arrRet;
+ 	}
+ 	
+ 	public static function get_($uid)
+@@ -93,61 +97,120 @@
+ 		}
+ 	}
+ 	
++	/**
++	 * Diem danh bo sung mot ngay da qua trong su kien hien tai.
++	 * @return string 'ok' neu thanh cong, 'err' neu ngay khong hop le / het luot / thieu vang
++	 */
+ 	public static function dailyFillSign($uid, $date)
+ 	{
++		$date = strval($date);
++		list($eventId, $eventData) = self::getCurEvent();
++		if (empty($eventData) || !preg_match('/^\d{8}$/', $date)
++			|| !checkdate(intval(substr($date, 4, 2)), intval(substr($date, 6, 2)), intval(substr($date, 0, 4))))
++		{
++			Logger::warning('dailyFillSign uid:%d invalid date:%s or no event', $uid, $date);
++			return 'err';
++		}
++		$firstDay = strftime('%Y%m%d', $eventData['begin'] - FrameworkConfig::FOUR_HOURS_SECOND);
++		if (strcmp($date, $firstDay) < 0 || strcmp($date, Util::todayDate()) >= 0)
++		{
++			Logger::warning('dailyFillSign uid:%d date:%s out of event %d range [%s, today)', $uid, $date, $eventId, $firstDay);
++			return 'err';
++		}
++		self::get($uid);	//chuyen su kien neu can
+ 		$info = self::get_($uid);
+-		if (!in_array($date, $info['va_signInfo']['sign'])) {
+-			array_push($info['va_signInfo']['sign'], $date);
+-			$info['acc_fillsign_time'] = Util::getTime();
+-			$info['used_fill_sign_times']++;
+-			$user = EnUser::getUserObj();
+-			$user->subGold(50);
+-			$user->update();
+-			RewardDailySignDao::update($uid, $info);
++		if (in_array($date, $info['va_signInfo']['sign']))
++		{
++			Logger::warning('dailyFillSign uid:%d date:%s already signed', $uid, $date);
++			return 'err';
++		}
++		if ($info['used_fill_sign_times'] >= self::FILL_SIGN_MAX)
++		{
++			Logger::warning('dailyFillSign uid:%d no fill times left', $uid);
++			return 'err';
+ 		}
++		$user = EnUser::getUserObj();
++		if ($user->getGold() < self::FILL_SIGN_GOLD || !$user->subGold(self::FILL_SIGN_GOLD))
++		{
++			Logger::warning('dailyFillSign uid:%d not enough gold', $uid);
++			return 'err';
++		}
++		$user->update();
++		array_push($info['va_signInfo']['sign'], $date);
++		$info['acc_fillsign_time'] = Util::getTime();
++		$info['used_fill_sign_times']++;
++		RewardDailySignDao::update($uid, $info);
++		return 'ok';
+ 	}
+ 	
++	/**
++	 * Nhan thuong moc diem danh tich luy.
++	 * @param int $event 1 = su kien truoc (oldsign/oldreward), 2 = su kien hien tai (sign/reward)
++	 * @param int $step  moc so ngay (khoa trong signmenuprize)
++	 * @return array phan thuong, hoac 'err' neu chua du ngay / da nhan / moc khong hop le
++	 */
+ 	public static function dailySignReward($uid, $event, $step)
+ 	{
++		$event = intval($event);
++		$step = intval($step);
++		list($eventId, $eventData) = self::getCurEvent();
++		if (empty($eventData) || ($event != 1 && $event != 2))
++		{
++			Logger::warning('dailySignReward uid:%d invalid event:%d or no event', $uid, $event);
++			return 'err';
++		}
++		if ($event == 1)
++		{
++			$rewardEventId = $eventId - 1;
++			$signKey = 'oldsign';
++			$rewardKey = 'oldreward';
++		}
++		else
++		{
++			$rewardEventId = $eventId;
++			$signKey = 'sign';
++			$rewardKey = 'reward';
++		}
+ 		$arrayDailySignGainInfo = btstore_get()->REWARD_SIGNDAY;
+-		$curTime = Util::getTime();
+-		foreach ($arrayDailySignGainInfo as $key => $value)
++		if (!isset($arrayDailySignGainInfo[$rewardEventId]))
++		{
++			Logger::warning('dailySignReward uid:%d no config for event id %d', $uid, $rewardEventId);
++			return 'err';
++		}
++		$reward = null;
++		foreach ($arrayDailySignGainInfo[$rewardEventId]['signmenuprize'] as $key => $val)
+ 		{
+-			if ($curTime >= $value['begin'] && $curTime <= $value['end']) {
+-				$eventId=$key;
++			if ($step == $key)
++			{
++				$reward = $val;
+ 				break;
+-			}			
+-		}		
+-		
++			}
++		}
++		if (empty($reward) || $step <= 0)
++		{
++			Logger::warning('dailySignReward uid:%d event id %d has no step %d', $uid, $rewardEventId, $step);
++			return 'err';
++		}
++
++		self::get($uid);	//chuyen su kien neu can
+ 		$info = self::get_($uid);
+-		switch ($event)
++		$arrSign = isset($info['va_signInfo'][$signKey]) ? $info['va_signInfo'][$signKey] : array();
++		$arrGot = isset($info['va_signInfo'][$rewardKey]) ? $info['va_signInfo'][$rewardKey] : array();
++		if (isset($arrGot[$step]))
+ 		{
+-			case 1:
+-				$info['va_signInfo']['oldreward'][$step]=$step;
+-				foreach ($arrayDailySignGainInfo[$eventId-1]['signmenuprize'] as $key => $val)
+-				{
+-					if ($step==$key)
+-					{
+-						$reward=$val;
+-						break;
+-					}
+-				}
+-				break;
+-			case 2:
+-				$info['va_signInfo']['reward'][$step]=$step;
+-				foreach ($arrayDailySignGainInfo[$eventId]['signmenuprize'] as $key => $val)
+-				{
+-					if ($step==$key)
+-					{
+-						$reward=$val;
+-						break;
+-					}
+-				}
+-				break;
++			Logger::warning('dailySignReward uid:%d %s step %d already received', $uid, $rewardKey, $step);
++			return 'err';
++		}
++		if (count($arrSign) < $step)
++		{
++			Logger::warning('dailySignReward uid:%d %s count %d < step %d', $uid, $signKey, count($arrSign), $step);
++			return 'err';
+ 		}
+-		$arrRet = RewardUtil::rewardById($uid, $reward);
++
++		//ghi da nhan truoc khi phat thuong de goi lap khong nhan duoc 2 lan
++		$info['va_signInfo'][$rewardKey][$step] = $step;
+ 		RewardDailySignDao::update($uid, $info);
+-		return $arrRet;
++		return RewardUtil::rewardById($uid, $reward);
+ 	}
+ 
+ }
