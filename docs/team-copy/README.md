@@ -60,3 +60,39 @@ php docs/team-copy/solo_group_army.php <GROUP_ARMY gốc> <GROUP_ARMY ra>   # ch
 - Tài khoản test tportal1 (25601) còn ở đoạn hướng dẫn đầu game: nút Tổ đội chưa mở, chưa có phụ bản nào, nên không
   thử được UI bằng tài khoản này. Các dòng `t_copy` chèn tạm cho 25601 đã xoá lại sau khi thoát game.
 - Client vẫn nạp `xmls.txt` mới bình thường, không lỗi phân tích XML. Sau khi F5, khung "Số tổ đội" sẽ hiện `1～3`.
+
+## Lỗi "T.nguyên chiến đấu load thất bại" khi vào trận tổ đội
+
+**Triệu chứng.** Bấm khai chiến thì server đánh xong (log `copy.groupAttack err:ok`, có thưởng, trừ lượt), nhưng
+client không phát được trận mà hiện hộp "Nhắc nhở: T.nguyên chiến đấu load thất bại". Lỗi này không liên quan số
+người: đội 2–3 người cũng bị y hệt.
+
+**Nguyên nhân.** Trận tổ đội được phát bằng TeamWarModule.
+- `PreLoaderOfTW` luôn tải `battle/A001_small.swf`, `battle/A007_small.swf` và `battle/heffect_3_small.swf`.
+- `TeamWarBattleLoadSourceAnalyzer` tải thêm `battle/<model>_small.swf` cho từng nhân vật/quái trong trận.
+- Bản offline chỉ có 14 file `_small` gốc, lại để ở `teamWar/` chứ không ở `battle/`.
+- Thiếu một file là DataLoader báo lỗi. Log nginx lúc 12:20:51 cho thấy `HJ001_small.swf` và `HJ007_small.swf` trả 404
+  (quái Shells). Trước đó còn có `A001_small`, `A007_small`, `heffect_3_small`, `S020_small`, `HZ0xx_small`…
+
+**Sửa.** `gen_teamwar_small.py` (dùng `swflib.py`) sinh `battle/<model>_small.swf` cho mọi model có đủ ba lớp
+`X_stand`, `X_attacks`, `X_beAttack`:
+- Model có bản gốc `teamWar/X_small.swf` (14 model): chép nguyên bản gốc.
+- Các model còn lại (827 model):
+  - Sao chép ba sprite của bản đầy đủ thành sprite mới, mọi PlaceObject nhân 0,5. Bản gốc HJ007_small có kích thước
+    48×68, bản sinh từ HJ007 có kích thước 46×66.
+  - Trỏ tên lớp `X_*_small` vào sprite mới; trong bảng chuỗi ABC đổi `X_stand` thành `X_stand_small` (tương tự với
+    attacks và beAttack).
+  - Bỏ mọi character không còn được dùng.
+- `heffect_3_small.swf`: bản `heffect_3` thu 0,5, giữ tên lớp `heffect_3`.
+- Không ghi đè file nào đã có.
+
+Kết quả: thêm 841 file, khoảng 405 MB. A602.swf gốc bị hỏng (luồng zlib cụt) nên bỏ qua. Đã kiểm tra bằng FFDec: file
+mở được, export được script và render được frame. Đã chép vào `assets/T9NuoYa/assets/battle/` và vào
+`/home/pirate/www/T9NuoYa/assets/battle/` trong vht-web và vht-logic; HTTP trả 200.
+
+```
+python docs/team-copy/gen_teamwar_small.py assets/T9NuoYa/assets <thư mục ra>   # rồi chép *.swf vào battle/
+```
+
+Chưa kiểm chứng được bằng một trận thật trong game: tài khoản test chưa mở được tổ đội. Cách kiểm: người dùng
+đánh lại một trận tổ đội, rồi xem `access.log` của nginx (vht-web) không còn dòng 404 `*_small.swf`.
