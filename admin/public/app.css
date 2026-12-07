@@ -16,3 +16,5 @@
 .cell-wrap { white-space: pre-wrap; word-break: break-word; }
 .action-card.action-disabled { opacity: .6; background: var(--tblr-bg-surface-secondary, #f6f8fb); }
 #view textarea.font-monospace { font-size: .85rem; }
+.cat-row .btn { white-space: nowrap; }
+.search-results .list-group-item.disabled { cursor: not-allowed; opacity: .6; }

@@ -49,6 +49,13 @@ for pat in "'#/cards'" "Thẻ nạp" "Không có tài khoản portal" "Sao chép
   if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
 done
 
+# nhóm vật phẩm và tab "Cấp thẳng"
+for pat in 'kind=categories' 'grant_ride' 'Cấp thẳng' 'kind=grant' grant_title; do
+  if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
+done
+case "$INDEX" in *'app.js?v=20261206e'*) echo "PASS index.html có app.js?v=20261206e";; *) echo "FAIL index.html thiếu app.js?v=20261206e"; FAIL=1;; esac
+case "$INDEX" in *'app.css?v=20261206e'*) echo "PASS index.html có app.css?v=20261206e";; *) echo "FAIL index.html thiếu app.css?v=20261206e"; FAIL=1;; esac
+
 # cú pháp JS
 if command -v node >/dev/null 2>&1; then
   if node --check "$(cygpath -m "$PUB/app.js" 2>/dev/null || echo "$PUB/app.js")"; then echo "PASS app.js đúng cú pháp"; else echo "FAIL app.js lỗi cú pháp"; FAIL=1; fi

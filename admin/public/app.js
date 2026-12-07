@@ -8,6 +8,7 @@
     ['resource', 'Tài nguyên'],
     ['secondary', 'Tài nguyên phụ'],
     ['mail', 'Vật phẩm & thư'],
+    ['grant', 'Cấp thẳng'],
     ['hero', 'Tướng'],
     ['reset', 'Đặt lại'],
     ['level', 'Nâng cấp']
@@ -25,7 +26,8 @@
     token: 0,           // tăng mỗi lần dựng màn hình, để bỏ kết quả của lần dựng cũ
     playerSearch: { q: '', page: 1, sort: 'uid' },
     logFilter: null,
-    cards: { batch: '', status: '', page: 1 }
+    cards: { batch: '', status: '', page: 1 },
+    categories: null    // danh mục nhóm vật phẩm (tải một lần)
   };
 
   /* ---------- tiện ích DOM ---------- */
@@ -247,11 +249,24 @@
     ]);
   }
 
+  // Nhóm vật phẩm: tải một lần rồi giữ lại.
+  function loadCategories() {
+    if (S.categories) { return Promise.resolve(S.categories); }
+    return api('GET', '/api/catalog.php?kind=categories').then(function (d) {
+      S.categories = (d.rows || []).filter(function (c) { return c.count > 0; });
+      return S.categories;
+    });
+  }
+
   // Ô tìm danh mục (items/heroes), chờ 250 ms sau phím cuối. onPick(row) khi chọn.
+  // kind 'items': thêm hàng nút nhóm phía trên; chọn nhóm thì lọc theo nhóm (ô tìm rỗng hiện 30 mục đầu của nhóm).
   function catalogPicker(kind, placeholder, onPick) {
     var seq = 0;
+    var cat = '';
     var list = h('div', { class: 'list-group search-results mt-1', hidden: true });
     var input = h('input', { type: 'search', class: 'form-control', placeholder: placeholder, autocomplete: 'off' });
+    var catRow = kind === 'items' ? h('div', { class: 'cat-row mb-2' }) : null;
+    var catNote = kind === 'items' ? h('div', { class: 'form-hint text-warning mb-2', hidden: true }) : null;
     function show(rows) {
       clear(list);
       if (!rows.length) {
@@ -272,13 +287,34 @@
     var run = debounce(function () {
       var q = input.value.trim();
       var mine = ++seq;
-      if (q === '') { list.hidden = true; return; }
-      api('GET', '/api/catalog.php?kind=' + kind + '&q=' + encodeURIComponent(q)).then(function (d) {
+      if (q === '' && !cat) { list.hidden = true; return; }
+      var url = '/api/catalog.php?kind=' + kind + '&q=' + encodeURIComponent(q) + (cat ? '&cat=' + encodeURIComponent(cat) : '');
+      api('GET', url).then(function (d) {
         if (mine === seq) { show(d.rows || []); }
       }, function (e) { if (mine === seq) { list.hidden = true; reportError(e); } });
     }, 250);
     input.addEventListener('input', run);
-    return { el: h('div', {}, [input, list]), input: input, hide: function () { list.hidden = true; } };
+    if (catRow) {
+      loadCategories().then(function (cats) {
+        var btns = {};
+        function pick(key, note) {
+          cat = key;
+          Object.keys(btns).forEach(function (k) { btns[k].className = 'btn btn-sm me-1 mb-1 ' + (k === key ? 'btn-primary' : 'btn-outline-secondary'); });
+          catNote.textContent = note || '';
+          catNote.hidden = !note;
+          run();
+        }
+        function add1(key, label, note) {
+          btns[key] = h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary me-1 mb-1', text: label, on: { click: function () { pick(key, note); } } });
+          catRow.appendChild(btns[key]);
+        }
+        add1('', 'Tất cả', null);
+        cats.forEach(function (c) { add1(c.key, c.label + ' (' + fmt(c.count) + ')', c.note); });
+        pick('', null);
+        list.hidden = true;
+      }, function (e) { reportError(e); });
+    }
+    return { el: h('div', {}, [catRow, catNote, input, list]), input: input, hide: function () { list.hidden = true; } };
   }
 
   /* ---------- menu ---------- */
@@ -721,6 +757,7 @@
       case 'hero': return heroCard(ctx, def);
       case 'mail': return mailCard(ctx, def);
       case 'pack': return packCard(ctx, def);
+      case 'grant': return grantCard(ctx, def);
       default: return unknownCard(def);
     }
   }
@@ -925,6 +962,101 @@
     s.body.appendChild(h('div', { class: 'mt-2' }, [label, btn]));
     add(s.body, s.notes);
     s.body.appendChild(s.box);
+    return s.el;
+  }
+
+  // Cấp thẳng một mục (thú cưỡi, trang trí, pet, danh hiệu) cho người chơi.
+  var GRANT_TYPES = { grant_ride: 'ride', grant_decoration: 'decoration', grant_pet: 'pet', grant_copet: 'copet', grant_title: 'title' };
+
+  function grantCard(ctx, def) {
+    var type = GRANT_TYPES[def.key];
+    if (!type) { return unknownCard(def); }
+    var isPet = type === 'pet' || type === 'copet';
+    var s = cardShell(def);
+    var picked = null;
+    var seq = 0;
+    var info = h('div', { class: 'mb-1' });
+    var blockedBox = h('div', { class: 'alert alert-secondary py-2 mb-2', hidden: true });
+    var label = h('div', { class: 'mb-2 text-secondary', text: 'Chưa chọn.' });
+    var btn = h('button', { type: 'button', class: 'btn btn-primary', text: 'Cấp', disabled: true });
+    var input = h('input', { type: 'search', class: 'form-control', placeholder: 'Gõ tên hoặc mã…', autocomplete: 'off', 'aria-label': def.label });
+    var list = h('div', { class: 'list-group search-results mt-1', hidden: true });
+    function g() { return (ctx.player.grants || {})[type]; }
+    function ownedIds() { var v = g(); return Array.isArray(v) ? v : (v && v.tids ? v.tids : []); }
+    function isOwned(id) { return ownedIds().indexOf(id) >= 0; }
+    function blockReason() {
+      if (!isPet) { return null; }
+      var v = g();
+      if (!v) { return null; }
+      var nm = type === 'pet' ? 'pet chính' : 'pet phụ';
+      if (!v.room) { return 'Người chơi chưa xây phòng pet'; }
+      if (!v.open) { return 'Người chơi chưa mở tính năng ' + nm; }
+      if (v.used >= v.slots) { return 'Hết chỗ chứa ' + nm; }
+      return null;
+    }
+    function upd() {
+      var v = g();
+      var n = ownedIds().length;
+      var txt = 'Đang có: ' + fmt(n);
+      if (isPet && v) { txt += ' · Phòng pet cấp ' + fmt(v.room) + ', ' + fmt(v.used) + '/' + fmt(v.slots) + ' chỗ'; }
+      info.textContent = txt;
+      var why = blockReason();
+      blockedBox.hidden = !why;
+      blockedBox.textContent = why || '';
+      btn.vhtClosed = !!why;
+      btn.disabled = !!why || !picked || !!btn.vhtBusy;
+    }
+    function setPicked(p) {
+      picked = p;
+      label.textContent = p ? 'Đã chọn: ' + p.name + ' (' + p.id + ')' : 'Chưa chọn.';
+      upd();
+    }
+    function show(rows) {
+      clear(list);
+      if (!rows.length) { list.appendChild(h('div', { class: 'list-group-item text-secondary', text: 'Không có kết quả' })); }
+      rows.forEach(function (r) {
+        var owned = isOwned(r.id);
+        var lock = owned && !isPet;
+        var kids = [r.name + ' ', h('span', { class: 'text-secondary', text: '(' + r.id + ')' })];
+        if (owned) { kids.push(' ', h('span', { class: 'badge bg-secondary-lt', text: 'đã có' })); }
+        list.appendChild(h('a', { class: 'list-group-item list-group-item-action' + (lock ? ' disabled' : ''), href: '#', 'aria-disabled': lock ? 'true' : 'false', on: {
+          click: function (e) {
+            e.preventDefault();
+            if (lock) { return; }
+            list.hidden = true;
+            input.value = '';
+            setPicked({ id: r.id, name: r.name });
+          }
+        } }, kids));
+      });
+      list.hidden = false;
+    }
+    var run = debounce(function () {
+      var mine = ++seq;
+      api('GET', '/api/catalog.php?kind=grant&type=' + type + '&q=' + encodeURIComponent(input.value.trim())).then(function (d) {
+        if (mine === seq) { show(d.rows || []); }
+      }, function (e) { if (mine === seq) { list.hidden = true; reportError(e); } });
+    }, 250);
+    input.addEventListener('input', run);
+    input.addEventListener('focus', function () { if (list.hidden && !input.value.trim()) { run(); } });
+    btn.addEventListener('click', function () {
+      if (!picked || btn.vhtClosed) { return; }
+      var p = picked;
+      confirmDialog('Xác nhận ' + def.label, [
+        'Cấp ' + def.label + ' ' + p.name + ' (' + p.id + ') cho ' + ctx.player.uname + '? Không thu hồi được.',
+        'Người chơi: ' + ctx.player.uname + ' (uid ' + ctx.uid + ')'
+      ]).then(function (ok) {
+        if (ok) { runAction(ctx, def, { id: p.id }, s.box, [btn], function () { setPicked(null); }); }
+      });
+    });
+    ctx.updaters.push(upd);
+    s.body.appendChild(info);
+    s.body.appendChild(blockedBox);
+    s.body.appendChild(h('div', {}, [input, list]));
+    s.body.appendChild(h('div', { class: 'mt-2' }, [label, btn]));
+    add(s.body, s.notes);
+    s.body.appendChild(s.box);
+    upd();
     return s.el;
   }
 
