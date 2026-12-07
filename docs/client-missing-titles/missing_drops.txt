@@ -1,0 +1,125 @@
+2 60001 Túi vũ khí random | Thân! Weapon do thần tạo ra ! Dùng xong có thể ngẫu nhiên nhận được 1 thanh đấy! 
+3 60002 Túi b.thạch random | Thân! Gem do thần tạo ra! Dùng xong có thể ngẫu nhiên nhận được 1 viên đấy! 
+260010 60063 Bánh trung thu May Mắn | Bánh trung thu May Mắn, dùng xong ngẫu nhiên nhận được 10,20,50 hoặc 100 vàng.
+260010 60064 Bánh trung thu Phát Tài | Bánh trung thu Phát Tài, dùng xong ngẫu nhiên nhận được 10,20,50 hoặc 100 vàng.
+260010 60133 Đồng xu may mắn (tiểu) | Đồng tiền may mắn (nhỏ), dùng xong ngẫu nhiên được 10,20,50 hoặc 100 vàng.
+260010 60144 Trống | Trống
+260010 60145 Trống | Trống
+260010 60161 Túi b.thạch random 7 sao | Túi đá ngẫu nhiên 7 sao, sau khi sử dụng có thể nhận được ngẫu nhiên 1 viên bảo thạch 7 sao.
+260010 60175 Túi Báu vật lv.110 | Túi Báu vật random 110, dùng được 1 Báu vật cam 110 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+260011 60065 Bánh trung thu Đoàn Viên | Bánh trung thu Đoàn Viên, dùng xong ngẫu nhiên nhận được 20,50,100 hoặc 200 vàng.
+260011 60066 Bánh trung thu Phúc Khí | Bánh trung thu Phúc Khí, dùng xong ngẫu nhiên nhận được 20,50,100 hoặc 200 vàng.
+260011 60117 Bánh trung thu Vận may | Bánh trung thu Vận may, dùng xong ngẫu nhiên được 20, 50, 100 hoặc 200 vàng.
+260011 60134 Đồng xu may mắn (trung) | Đồng xu may mắn (trung), dùng xong ngẫu nhiên được 20,50,100 hoặc 200 vàng.
+260011 60162 Túi b.thạch random 8 sao | Túi đá ngẫu nhiên 8 sao, sau khi sử dụng có thể nhận được ngẫu nhiên 1 viên bảo thạch 8 sao.
+260011 60176 Túi Báu vật lv.120 | Túi Báu vật Caesar random 120, dùng được 1 Báu vật cam 120 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+260012 60067 Bánh trung thu Vui vẻ | Bánh trung thu Vui vẻ, dùng xong ngẫu nhiên nhận được 50,100 hoặc 200 vàng.
+260012 60068 Hộp bánh vàng | Hộp bánh Vàng, dùng xong ngẫu nhiên nhận được 50,100 hoặc 200 vàng.
+260012 60135 Đồng xu may mắn (đại) | Đồng tiền may mắn (đại), dùng xong ngẫu nhiên được 50,100 hoặc 200 vàng.
+260012 60163 Túi Event Hoàng Kim 【1 sao】 | Túi Event Hoàng Kim 【1 sao】, sau khi sử dụng có thể nhận được ngẫu nhiên nhận được 1 trong các vật phẩm: Túi Event Hoàng Kim 【1 sao】*2, Túi Event Hoàng Kim 【2 sao】*1, Trái Tên Lửa*1, Trái Cá Mập Xanh*1, Trái Tuyết Quái*1, Trái Con Nhện*1, Trái Thôi Miên*1, Trái Thiên Mã*1, 1000 Danh vọng*500, Trái Kinh nghiệm cực đại*10, 100 Tử hồn*400, Túi bộ nguyên liệu Haki*500, Túi 2000 Vàng*100, 5000 Đá Hải hồn*8, Túi bảo vật Lv140*1, Đồng đội: Shirahoshi*1, Túi Trang bị cam Lv120*1
+260012 60177 Túi Báu vật Dial lv.130 | Túi Báu vật Dial random 130, dùng được 1 Báu vật cam 130 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+280001 60034 Túi hoạt động tháng 5 | Túi thẻ hoạt động khu vui chơi tháng 5, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280002 60035 Túi hoạt động tháng 6 | Túi thẻ hoạt động khu vui chơi tháng 6, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100, các loại D.hiệu KVC.
+280003 60036 Túi hoạt động tháng 7 | Túi thẻ hoạt động khu vui chơi tháng 7, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280004 60037 Túi hoạt động tháng 8 | Túi thẻ hoạt động khu vui chơi tháng 8, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280005 60038 Túi hoạt động tháng 9 | Túi thẻ hoạt động khu vui chơi tháng 9, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280006 60039 Túi hoạt động tháng 10 | Túi thẻ hoạt động khu vui chơi tháng 10, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280007 60040 Túi hoạt động tháng 11 | Túi thẻ hoạt động khu vui chơi tháng 11, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+280008 60041 Túi hoạt động tháng 12 | Túi thẻ hoạt động khu vui chơi tháng 12, rút thưởng vui vẻ, sau khi sử dụng sẽ nhận được một vật phẩm ngẫu nhiên.  Vật phẩm có thể nhận được gồm: Đá tẩy luyện báu vật 1~7 sao, Thủy tinh chuyển phong ấn, Báu vật 5、6 sao cấp 80、90、100.
+290013 60118 Túi trái miễn dịch 5 sao | Dùng được một trái miễn dịch 5 sao(miễn hóa đá, quyến rũ, đóng băng, gây choáng).
+290014 60119 Túi trái miễn dịch 6 sao | Dùng được một trái miễn dịch 6 sao(miễn hóa đá, quyến rũ, đóng băng, gây choáng).
+290015 60120 Túi trái miễn dịch 7 sao | Dùng được một trái miễn dịch 7 sao(miễn hóa đá, quyến rũ, đóng băng, gây choáng).
+290020 60124 Túi bản vẽ trái 6 sao | Dùng được một bản vẽ trái ác ma 6 sao.
+290021 60125 Túi bản vẽ trái 7 sao | Dùng được một bản vẽ trái ác ma 7 sao.
+290023 60139 Túi M.dịch A | Gói quà Dr. Vegapunk tạo ra, dùng được một trái ác ma loại miễn dịch 7 sao  (Miễn hiệu quả hóa đá, mê hoặc, hỗn loạn).
+290024 60140 Túi M.dịch B | Gói quà Dr. Vegapunk tạo ra, dùng được một trái ác ma miễn dịch 7 sao (Miễn hiệu quả đóng băng, gây choáng, đốt cháy, trúng cháy, phong ấn trị liệu, trầm mặc, mất sức).
+290025 60150 Túi trái SN 3 tuổi | Dùng xong ngẫu nhiên được 1 trái ác quỷ 7 sao. (ngẫu nhiên nhận được 1 trong các trái Cá mập xanh lớn, Griffin, Tuyết Quái, Lá Chắn, Ôn Dịch, Hố Đen)
+290026 60167 Lì xì vàng 【trung】 | Gói vàng, mở sẽ nhận được ngẫu nhiên 170000, 200000 hoặc 250000 vàng.
+290101 60055 Túi báu vật tím 80 B | Túi báu vật tím random 80(B), Dùng được 1 B.vật tím 80 thuộc tính hỏa hoặc lôi hoặc ám.
+290102 60056 Túi báu vật tím 90 B | Túi báu vật tím random 90(B), Dùng được 1 B.vật tím 90 thuộc tính hỏa hoặc lôi hoặc ám.
+290103 60057 Túi báu vật tím 100 B | Túi báu vật tím random 100(B), Dùng được 1 B.vật tím 100 thuộc hỏa hoặc lôi hoặc ám.
+290104 60058 Túi báu vật cam 90 A | Túi báu vật cam random 90(A), Dùng được 1 B.vật cam 90 thuộc tính thủy hoặc phong hoặc quang.
+290105 60059 Túi báu vật cam 90 B | Túi báu vật cam random 90(B), Dùng được 1 B.vật cam 90 thuộc tính hỏa hoặc lôi hoặc ám.
+290109 60060 Túi báu vật cam 100 A | Túi báu vật cam random 100(A), Dùng được 1 B.vật cam 100 thuộc tính thủy hoặc phong hoặc quang.
+290110 60061 Túi báu vật cam 100 B | Túi báu vật cam random 100(B), Dùng được 1 B.vật cam 100 thuộc tính hỏa hoặc lôi hoặc ám.
+290111 60069 Túi báu vật tím 110 A | Túi báu vật tím random 110 (A), Dùng được 1 B.vật tím 110 thuộc tính thủy hoặc phong hoặc quang.
+290112 60070 Túi báu vật tím 110 B | Túi báu vật tím random 110 (B), Dùng được 1 B.vật tím 110 thuộc tính hỏa hoặc lôi hoặc ám.
+290113 60071 Túi báu vật cam 110 A | Túi báu vật cam random 110 (A), Dùng được 1 B.vật cam 110 thuộc tính thủy hoặc phong hoặc quang.
+290114 60072 Túi báu vật cam 110 B | Túi báu vật cam random 110 (B), Dùng được 1 B.vật cam 110 thuộc tính hỏa hoặc lôi hoặc ám.
+290115 60073 Túi báu vật cam 120 A | Túi báu vật cam random 120 (A), Dùng được 1 B.vật cam 120 thuộc tính thủy hoặc phong hoặc quang.
+290116 60074 Túi báu vật cam 120 B | Túi báu vật cam random 120 (B), Dùng được 1 B.vật cam 120 thuộc tính hỏa hoặc lôi hoặc ám.
+290117 60075 Túi báu vật cam 130 A | Túi báu vật cam random 130 (A), Dùng được 1 B.vật cam 130 thuộc tính thủy hoặc phong hoặc quang.
+290118 60076 Túi báu vật cam 130 B | Túi báu vật cam random 130 (B), Dùng được 1 B.vật cam 130 thuộc tính hỏa hoặc lôi hoặc ám.
+290119 60079 Túi B.vật tím 120 A | Túi B.vật tím random120 (A), Dùng được 1 B.vật tím 120 thuộc tính thủy hoặc phong hoặc quang.
+290120 60080 Túi B.vật tím 120 B | Túi B.vật tím random120 (B), Dùng được 1 B.vật tím 120 thuộc tính hỏa hoặc lôi hoặc ám.
+290121 60085 Túi báu vật đồ cam 130 A | Túi báu vật đồ cam 130 (A), Dùng được 1 B.vật bộ đồ cam 130 thuộc tính thủy hoặc phong hoặc quang.
+290122 60086 Túi báu vật đồ cam 130 B | Túi báu vật đồ cam 130 (B), Dùng được 1 B.vật bộ đồ cam 130 thuộc tính hỏa hoặc lôi hoặc ám.
+290123 60091 Túi báu vật đỏ 80 A | Túi B.vật random đỏ 80 (A), sau khi Dùng nhận được 1 B.vật  đỏ 80 thuộc tính thủy hoặc phong hoặc quang.
+290124 60092 Túi báu vật đỏ 80 B | Túi B.vật random đỏ 80 (B), sau khi Dùng nhận được 1 B.vật  đỏ 80 thuộc tính hỏa hoặc lôi hoặc ám.
+290125 60095 Túi báu vật cam 140 A | Túi B.vật random cam 140 (A), sau khi Dùng nhận được 1 B.vật cam 140 thuộc tính thủy hoặc phong hoặc quang.
+290126 60096 Túi báu vật cam 140 B | Túi B.vật random cam 140 (B), sau khi Dùng nhận được 1 B.vật cam 140 thuộc tính hỏa hoặc lôi hoặc ám.
+290127 60097 Túi B.vật tím 130 A | Túi B.vật tím 130 (A), sử dụng xong có thể nhận được 1 B.vật tím 130 thuộc tính thủy hoặc phong hoặc quang.
+290128 60098 Túi B.vật tím 130 B | Túi B.vật tím 130 (B), sử dụng xong có thể nhận được 1 B.vật tím 130 thuộc tính hỏa hoặc lôi hoặc ám.
+290129 60101 Túi B.vật Râu Đen cam 140 | Túi B.vật Râu Đen cam 140, Dùng được 1 B.vật trong 6 loại B.vật bộ đồ Râu Đen cam 140.
+290130 60102 Túi B.vật Tóc Đỏ cam 140 | Túi B.vật Shank cam 140, Dùng được 1 B.vật trong 6 loại B.vật bộ đồ Shank cam 140.
+290131 60103 Túi B.vật Akainu 140 A | Túi B.vật Akainu random 140 (A), Dùng được 1 B.vật thuộc tính thủy hoặc phong hoặc quang cam 140.
+290132 60104 Túi B.vật Akainu 140 B | Túi B.vật Akainu random 140 (B), Dùng được 1 B.vật  thuộc tính hỏa hoặc lôi hoặc ám cam 140.
+290133 60107 Túi Báu vật Tóc Đỏ 140 A | Túi B.vật Tóc Đỏ random 140 (A), dùng xong có thể nhận được 1 B.vật thuộc tính thủy hoặc phong hoặc quang cam 140.
+290134 60108 Túi Báu vật Tóc Đỏ 140 B | Túi B.vật Tóc Đỏ random 140 (B), dùng xong có thể nhận được 1 B.vật thuộc tính hỏa hoặc lôi hoặc ám cam 140.
+290135 60109 Túi Báu vật Râu Đen 140 A | Túi B.vật Râu Đen random 140 (A), dùng xong có thể nhận được 1 B.vật thuộc tính thủy hoặc phong hoặc quang cam 140.
+290136 60110 Túi Báu vật Râu Đen 140 B | Túi B.vật Râu Đen random 140 (B), dùng xong có thể nhận được dùng xong có thể nhận được 1 B.vật thuộc tính hỏa hoặc lôi hoặc ám cam 140.
+290137 60111 Túi trang sức Lưu Ly 4 sao | Túi trang sức 4 sao, dùng xong ngẫu nhiên được 1 bộ trong Bộ trang sức Pet cưỡi Lưu Ly.
+290138 60112 Túi trang sức tượng 5 sao | Túi trang sức 5 sao, dùng xong ngẫu nhiên được 1 bộ trong Bộ trang sức Pet cưỡi Tượng khắc.
+290139 60113 Túi trang sức cao cấp | Túi trang sức Thánh Bôi 6 sao, dùng xong ngẫu nhiên được 2 bộ trong Bộ Trang sức Pet cưỡi Thánh Bôi.(2 bộ không trùng lặp)
+290140 60114 Túi Wanted | Tham gia HĐ Wanted, cứ 500 tích điểm có thể đổi 1, ngẫu nhiên nhận được các loại phần thưởng.
+290141 60116 Túi trang sức Thánh Bôi 6 sao | Túi trang sức Thánh Bôi 6 sao, dùng xong ngẫu nhiên được 1 bộ trong bộ trang sức Pet cưỡi Thánh Bôi.
+290142 60126 Túi B.vật Jozu 140 A | Túi báu vật random Jozu 140(A), dùng xong có thể được 1 B.vật cam 140 thuộc tính thủy hoặc phong hoặc quang.
+290143 60127 Túi B.vật Jozu 140 B | Túi báu vật random Jozu 140 (B), dùng xong có thể được 1 B.vật cam 140 thuộc tính Hỏa hoặc Lôi hoặc Ám.
+290144 60128 Túi Báu vật 140 A | Túi báu vật random 140(A), dùng xong có thể được 1 B.vật quang 140 thuộc tính Thủy hoặc Phong hoặc Quang (Không phải báu vật bộ đồ).
+290145 60129 Túi Báu vật 140 B | Túi báu vật random 140(B), dùng xong có thể được 1 B.vật quang 140 thuộc tính Hỏa hoặc Lôi hoặc Ám (Không phải báu vật bộ đồ).
+290146 60130 Túi trang sức cao cấp | Túi trang sức Tinh Văn 7 sao, dùng có ngẫu nhiên nhận được 2 bộ độ Tinh Văn.(2 bộ không trùng lặp)
+290149 60141 Túi trang sức Chuông Thú 5 sao | Túi trang sức 5 sao, dùng xong có thể được 1 bộ Chuông thú.
+290150 60151 Túi Báu vật Jinbe lv.150 A | Túi Báu vật Jinbe random 150(A), dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc phong hoặc quang.
+290151 60152 Túi Báu vật Jinbe lv.150 B | Túi Báu vật Jinbe random 150(B), dùng được 1 Báu vật cam 150 thuộc tính hỏa hoặc lôi hoặc ám.
+290152 60153 Túi Báu vật Tiger lv.150 A | Túi Báu vật Tiger random 150(A), dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc phong hoặc quang.
+290153 60154 Túi Báu vật Tiger lv.150 B | Túi Báu vật Tiger random 150(B), dùng được 1 Báu vật cam 150 thuộc tính hỏa hoặc lôi hoặc ám.
+290154 60180 Túi Báu vật Jinbe lv.150 | Túi Báu vật Jinbe random 150, dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+400020 60003 Túi b.thạch random 4 sao | Túi đá tự chọn 4sao, sau khi sử dụng có thể nhận được 1 viên bảo thạch 4sao.
+760005 60078 Quà lễ tết random | Quà Lễ tết random, Dùng được p.thưởng như nhau gồm vàng, Đá N.tố, Đá N.lượng, Mũi tên TY.
+760018 60106 Bánh chưng | Dùng xong ngẫu nhiên được bộ đồ Lam Mộc, bộ đồ Lưu Ly Phòng Pet cưỡi, Beri, Bánh mì, Đá N.tố, Đá N.lượng.
+760023 60155 Bánh chưng năm Dê | Mặn như núi băng, ngọt như biển lửa. Mỗi loại thử một miếng, thể nào cũng có thứ bạn thích ~~.Dùng xong ngẫu nhiên được Trang sức Lưu Ly, Trang sức Lam Mộc, Haki Shura, Haki Bá Vương, Đá Hải Hồn, vàng.
+760026 60174 Túi Báu vật Caesar lv.160 B | Túi Báu vật Caesar random 160(B), dùng được 1 Báu vật cam 160 thuộc tính hỏa hoặc lôi hoặc ám.
+770013 60081 Pháo hoa thường | Pháo hoa Vui vẻ thường, Dùng được vật phẩm
+770014 60082 Pháo hoa cao cấp | Pháo hoa Vui vẻ cao cấp, Dùng được vật phẩm
+770015 60083 Pháo hoa hào hoa | Pháo hoa Vui vẻ hào hoa, Dùng được vật phẩm
+770016 60136 Pháo hoa thường | Pháo hoa Vui vẻ thường, Dùng được vật phẩm
+770017 60137 Pháo hoa cao cấp | Pháo hoa Vui vẻ cao cấp, Dùng được vật phẩm
+770018 60138 Pháo hoa hào hoa | Pháo hoa Vui vẻ hào hoa, Dùng được vật phẩm
+780001 60087 Túi Pet phụ random 6 sao | Sau khi Dùng nhận được ngẫu nhiên Pet phụ 6 sao 1 con.
+780002 60088 Túi Pet phụ random 5 sao | Sau khi Dùng nhận được ngẫu nhiên Pet phụ 5 sao 1 con.
+780003 60089 Túi Pet phụ random 4 sao | Sau khi Dùng nhận được ngẫu nhiên Pet phụ 4 sao 1 con.
+780004 60090 Túi Pet phụ random 3 sao | Sau khi Dùng nhận được ngẫu nhiên Pet phụ 3 sao 1 con.
+790003 60164 Túi Event Hoàng Kim 【2 sao】 | Túi Event Hoàng Kim 【2 sao】, sau khi sử dụng có thể nhận được ngẫu nhiên nhận được 1 trong các vật phẩm: Túi Event Hoàng Kim 【2 sao】*2, Túi Event Hoàng Kim 【3 sao】*1, Trái Tên Lửa*1, Trái dung hợp: Griffin - Tuyết Quái*1, Trái dung hợp: Tuyết Quái - Cá Mập Xanh*1, Trái Tên Lửa*1, Trái Tuyết Quái*1, Trái Cá Mập Xanh*1, Trái Griffin*1, 1000 Danh vọng*500, Trái Kinh nghiệm cực đại*14, Túi 2000 Vàng*150, 5000 Đá Hải hồn*12, Túi bảo vật Lv150*1, Đồng đội: Aokiji*1, Túi Trang bị Ám Kim Lv125*1
+790004 60165 Túi Event Hoàng Kim 【3 sao】 | Túi Event Hoàng Kim 【3 sao】, sau khi sử dụng có thể nhận được ngẫu nhiên nhận được 1 trong các vật phẩm: Túi Event Hoàng Kim 【3 sao】*2, Trái dung hợp: Cá Mập Xanh - Tên Lửa*1, Trái dung hợp: Griffin - Tuyết Quái*1, Trái dung hợp: Tuyết Quái - Cá Mập Xanh*1, Trái Tên Lửa*1, Trái Cá Mập Xanh*1, Trái Griffin*1, 1000 Danh vọng*1000, Trái Kinh nghiệm cực đại*20, Túi 2000 Vàng*200, 5000 Đá Hải hồn*16, Túi bảo vật Lv160 【2】*1, Đồng đội: Rayleigh*1, Túi Trang bị Ám Kim Lv130*1
+790006 60166 Lì xì vàng 【tiểu】 | Gói vàng, mở sẽ nhận được ngẫu nhiên 30000, 40000 hoặc 50000 vàng.
+790008 60168 Lì xì vàng 【đại】 | Gói vàng, mở sẽ nhận được ngẫu nhiên 350000, 400000 hoặc 500000 vàng.
+790009 60169 Túi Báu vật Shirahoshi lv.150 A | Túi Báu vật Shirahoshi random 150(A), dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc phong hoặc quang.
+790011 60170 Túi Báu vật Shirahoshi lv.150 B | Túi Báu vật Shirahoshi random 150(B), dùng được 1 Báu vật cam 150 thuộc tính hỏa hoặc lôi hoặc ám.
+790012 60171 Túi Báu vật Heavenly lv.160 A | Túi Báu vật Heavenly random 160(A), dùng được 1 Báu vật cam 160 thuộc tính thủy hoặc phong hoặc quang.
+790014 60173 Túi Báu vật Caesar lv.160 A | Túi Báu vật Caesar random 160(A), dùng được 1 Báu vật cam 160 thuộc tính thủy hoặc phong hoặc quang.
+790015 60172 Túi Báu vật Heavenly lv.160 B | Túi Báu vật Heavenly random 160(B), dùng được 1 Báu vật cam 160 thuộc tính hỏa hoặc lôi hoặc ám.
+790017 60179 Túi Báu vật Shirahoshi lv.150 | Túi Báu vật Shirahoshi random 150, dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+790018 60178 Túi Báu vật Râu Đen lv.140 | Túi Báu vật Râu Đen random 140, dùng được 1 Báu vật cam 140 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+790020 60184 Bánh chưng ngày tết | Mặn như núi băng, ngọt như biển lửa. Mỗi loại thử một miếng, thể nào cũng có thứ bạn thích ~~.Dùng xong ngẫu nhiên được nhiều vật phẩm giá trị.
+790021 60183 Túi Báu vật Heavenly lv.160 | Túi Báu vật Heavenly random 160, dùng được 1 Báu vật cam 160 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+790023 60185 Hoa hồng xanh | Hoa hồng xanh, mở ra nhận được nhiều phần quà giá trị.
+800001 60146 Túi khoáng thạch cấp thấp | Túi khoáng thạch cấp thấp, dùng xong ngẫu nhiên được quặng đồng, quặng sắt, quặng bạc, quặng vàng chất lượng thấp.
+800002 60147 Túi NL cam cấp thấp | Túi NL cam cấp thấp, dùng xong ngẫu nhiên được pha lê, hải ma thạch, trân châu, mã nảo, san hô chất lượng thấp.
+800003 60149 Túi Linh Thạch random | Túi Linh thạch ngẫu nhiên, dùng xong ngẫu nhiên được Linh Thạch Vũ Trang, Linh Thạch Quan Sát, Linh Thạch Bá Vương.
+800004 60156 Túi khoáng thạch thường | Khoáng thạch thường đại lễ bao, sau khi sử dụng sẽ nhận được  Quặng đồng thường, Quặng sắt thường, Quặng bạc thường và Quặng vàng thường.
+800005 60157 Túi thời trang ngẫu nhiên | Sử dụng được 1 món thời trang ngẫu nhiên, hãy mau thử vận may đi!
+800006 60158 Túi thú cưỡi ngẫu nhiên | Sử dụng được 1 thú cưỡi ngẫu nhiên, hãy mau thử vận may đi!
+800008 60159 Chocolate tình nhân | Thơm nồng vị sữa, cảm giác như tơ. Dùng được 1 món quà Thất Tịch ngẫu nhiên.
+800009 60160 Hoa hồng lãng mạn | Bất kể 1 đóa hay 99 đóa, biết cách sử dung mới tài xế tốt~. Dùng được 1 món quà Thất Tịch, có tỷ lệ nhận được danh hiệu Thất tịch ngọt ngào.
+800064 60181 Túi Báu vật Tiger lv.150 | Túi Báu vật Tiger random 150, dùng được 1 Báu vật cam 150 thuộc tính thủy hoặc hỏa hoặc phong hoặc lôi hoặc ám hoặc quang.
+800065 60186 Hoa hồng đỏ | Hoa hồng xanh, mở ra nhận được nhiều phần quà giá trị.
