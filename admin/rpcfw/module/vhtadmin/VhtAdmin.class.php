@@ -604,6 +604,72 @@ class VhtAdmin
         return 'ok';
     }
 
+    // Bảng btstore chứa id hợp lệ của từng loại cấp thẳng (pet chính và pet phụ cùng bảng PET).
+    private static $grantTables = array('ride' => 'MOUNTS_RIDING', 'decoration' => 'HORSE_DECORATION_ITEM',
+        'pet' => 'PET', 'copet' => 'PET', 'title' => 'TITLE');
+
+    /**
+     * Cấp thẳng một thú cưỡi / trang trí thú cưỡi / pet chính / pet phụ / danh hiệu bằng hàm của chính module game.
+     * Trả 'ok'; 'exists' (thú cưỡi, trang trí, danh hiệu đã có); với pet: 'no_room' (chưa xây phòng pet),
+     * 'not_open' (chưa mở tính năng), 'full' (hết chỗ chứa, hatch trả false). Loại hoặc id sai thì ném fake.
+     */
+    public function grant($uid, $type, $id)
+    {
+        $this->guard($uid);
+        self::requireString($type);
+        $uid = intval($uid);
+        if (!isset(self::$grantTables[$type]) || !is_numeric($id)) {
+            Logger::warning('vhtadmin.grant: invalid type %s or id %s', $type, var_export($id, true));
+            throw new Exception('fake');
+        }
+        $id = intval($id);
+        $table = self::$grantTables[$type];
+        $all = btstore_get()->$table;
+        if ($id <= 0 || !isset($all[$id])) {
+            Logger::warning('vhtadmin.grant: %s id %d not in %s', $type, $id, $table);
+            throw new Exception('fake');
+        }
+        switch ($type) {
+            case 'ride':
+                // Thêm vào va_ridids; FALSE nếu đã có (chưa có dòng thì game tạo dòng mặc định [1,2,3] trước).
+                return RideLogic::addRide($uid, $id) ? 'ok' : 'exists';
+            case 'decoration':
+                // addDecorationId không kiểm trùng: kiểm trước trên bộ sưu tập (mọi bộ).
+                $row = HorseDecorationDao::get($uid, array('va_info'));
+                if (!empty($row) && isset($row['va_info']['collection']) && is_array($row['va_info']['collection'])) {
+                    foreach ($row['va_info']['collection'] as $ids) {
+                        if (is_array($ids) && in_array($id, array_map('intval', $ids), true)) {
+                            return 'exists';
+                        }
+                    }
+                }
+                HorseDecorationLogic::addDecorationId($uid, $id);
+                return 'ok';
+            case 'pet':
+            case 'copet':
+                // Điều kiện của EnPet::hatch / EnCoPet::hatch (hai hàm ném fake nếu thiếu), kiểm trước để trả mã rõ ràng.
+                // Không dùng SailboatInfo để kiểm: chưa có thuyền thì nó tạo thuyền.
+                $boat = SailboatDao::getBoatInfoByUid($uid, array('va_boat_info'));
+                if (empty($boat) || empty($boat['va_boat_info']['cabin_id_lv'][SailboatDef::PET_ID]['level'])
+                    || $boat['va_boat_info']['cabin_id_lv'][SailboatDef::PET_ID]['level'] <= 0) {
+                    return 'no_room';
+                }
+                if (!EnSwitch::isOpen($type === 'pet' ? SwitchDef::PET : SwitchDef::COPET)) {
+                    return 'not_open';
+                }
+                $pet = $type === 'pet' ? EnPet::hatch($id) : EnCoPet::hatch($id);
+                return $pet === false ? 'full' : 'ok';
+            case 'title':
+                if (AchievementsDao::getTitleByID($uid, $id) !== false) {
+                    return 'exists';
+                }
+                // Hàm của game: thêm dòng t_user_title cho uid của phiên (và gửi thông báo nếu danh hiệu có msg).
+                EnAchievements::addNewTitle($id);
+                return 'ok';
+        }
+        throw new Exception('fake');
+    }
+
     /**
      * Đặt lại bộ đếm hằng ngày (giá trị: resetValues). Trả 'not_open' nếu người chơi chưa có dòng của tính năng.
      */

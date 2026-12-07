@@ -189,6 +189,86 @@ class Readers
         throw new InvalidArgumentException('kind không hợp lệ: ' . $kind);
     }
 
+    // Pet phụ khi chưa có dòng t_copet: số chỗ mặc định của CoPetDao::addNewPetInfo (game viết cứng 12).
+    const COPET_DEFAULT_SLOTS = 12;
+
+    private static function intList($v)
+    {
+        return is_array($v) ? array_values(array_map('intval', $v)) : array();
+    }
+
+    // Công tắc tính năng như SwitchLogic::isOpen__ (bit (type-1)%WIDTH của cột data<(type-1)/WIDTH> trong t_switch).
+    private static function switchOpen(array $row = null, $type)
+    {
+        if ($row === null) {
+            return false;
+        }
+        $col = 'data' . (int)floor(($type - 1) / SwitchLogic::WIDTH);
+        return isset($row[$col]) && (((int)$row[$col]) & (1 << (($type - 1) % SwitchLogic::WIDTH))) != 0;
+    }
+
+    /**
+     * Những gì VhtAdmin::grant cấp, theo đúng cách game đọc:
+     *  ride       => id trong t_user_ride.va_ridids (chưa có dòng: [1,2,3], như RideLogic::insertDefault tạo ra);
+     *  decoration => mọi id trong t_horse_decoration.va_info.collection (mọi bộ);
+     *  title      => title_id của t_user_title có status = 1 (như AchievementsDao::getTitles);
+     *  pet, copet => room (cấp phòng pet trên thuyền, 0 nếu chưa có), open (công tắc SwitchDef::PET / COPET),
+     *                used / slots (công thức EnPet::hatch / EnCoPet::hatch dùng để trả false khi hết chỗ:
+     *                pet chính đếm con ngoài kho (MyPet::countOutWareHouse), pet phụ đếm mọi con), tids (tid của mọi con).
+     */
+    public static function grants($uid)
+    {
+        Rpcfw::boot();
+        $uid = (int)$uid;
+        $ride = self::row('t_user_ride', array('va_ridids'), $uid);
+        $deco = self::row('t_horse_decoration', array('va_info'), $uid);
+        $decoration = array();
+        if ($deco !== null && isset($deco['va_info']['collection']) && is_array($deco['va_info']['collection'])) {
+            foreach ($deco['va_info']['collection'] as $ids) {
+                $decoration = array_merge($decoration, self::intList($ids));
+            }
+        }
+        $title = array();
+        foreach (self::rows('t_user_title', array('title_id'), array(array('uid', '=', $uid), array('status', '=', 1))) as $r) {
+            $title[] = (int)$r['title_id'];
+        }
+        $boat = self::rows('t_sailboat', array('va_boat_info'),
+            array(array('uid', '=', $uid), array('status', '!=', DataDef::DELETED)));
+        $room = (!empty($boat) && isset($boat[0]['va_boat_info']['cabin_id_lv'][SailboatDef::PET_ID]['level']))
+            ? (int)$boat[0]['va_boat_info']['cabin_id_lv'][SailboatDef::PET_ID]['level'] : 0;
+        $switch = self::row('t_switch', array('data0', 'data1', 'data2'), $uid);
+        $res = array(
+            'ride' => $ride === null ? array(1, 2, 3) : self::intList($ride['va_ridids']),
+            'decoration' => $decoration,
+            'title' => $title,
+        );
+        foreach (array('pet' => 't_pet', 'copet' => 't_copet') as $type => $table) {
+            $rows = self::rows($table, array('pet_slots', 'va_pet_info'),
+                array(array('uid', '=', $uid), array('status', '!=', DataDef::DELETED)));
+            $pets = (!empty($rows) && is_array($rows[0]['va_pet_info'])) ? $rows[0]['va_pet_info'] : array();
+            $tids = array();
+            $out = 0;
+            foreach ($pets as $p) {
+                $tids[] = (int)$p['tid'];
+                // EnPet::fixUserPetInfo: con chưa có in_warehouse coi như ở ngoài kho.
+                if (!isset($p['in_warehouse']) || $p['in_warehouse'] == PetDef::OUT_WARE_HOUSE) {
+                    $out++;
+                }
+            }
+            if ($type === 'pet') {
+                $slots = empty($rows) ? (int)btstore_get()->PET_ROOM['init_slot_num'] : (int)$rows[0]['pet_slots'];
+                $used = $out;
+            } else {
+                $slots = empty($rows) ? self::COPET_DEFAULT_SLOTS : (int)$rows[0]['pet_slots'];
+                $used = count($pets);
+            }
+            $res[$type] = array('room' => $room,
+                'open' => self::switchOpen($switch, $type === 'pet' ? SwitchDef::PET : SwitchDef::COPET),
+                'used' => $used, 'slots' => $slots, 'tids' => $tids);
+        }
+        return $res;
+    }
+
     // Chỉ số phụ: key => int, hoặc null nếu chưa mở tính năng. Cùng bảng/cột mà module game ghi
     // (SoulDao, HonourShopDao, ElementSysDao, CruiseDao, SeaSoulDao, JewelryDao, AppleFactoryDao,
     // HakiDao, AstrolabeDAO, t_user.gem_exp).

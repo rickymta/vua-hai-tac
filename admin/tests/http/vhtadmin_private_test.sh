@@ -23,11 +23,19 @@ echo "class=" . (class_exists("VhtAdmin") ? 1 : 0) . "\n";
 
 val() { printf '%s\n' "$out" | sed -n "s/^$1=//p"; }
 
-assert_eq "addHero,addSecondary,addStars,reset,sendItems,setLevel" "$(val private)" "vhtadmin có đủ 6 hàm private" || FAIL=1
+assert_eq "addHero,addSecondary,addStars,grant,reset,sendItems,setLevel" "$(val private)" "vhtadmin có đủ 7 hàm private" || FAIL=1
 assert_eq 0 "$(val public)" "vhtadmin không có trong ARR_PUBLIC_METHOD" || FAIL=1
 assert_eq 0 "$(val exclude_login)" "vhtadmin không có trong ARR_EXCLUDE_LOGIN_METHOD" || FAIL=1
 assert_eq 0 "$(val exclude_connect)" "vhtadmin không có trong ARR_EXCLUDE_CONNECT_METHOD" || FAIL=1
 assert_eq 1 "$(val class)" "lớp VhtAdmin nạp được qua Classes.def.php" || FAIL=1
+
+# patch-rpcfw.sh chạy lại (như mỗi lần sync) vẫn để đúng một dòng vhtadmin trong mỗi file game đã vá.
+for i in 1 2; do
+  docker exec vht-logic sh /home/pirate/admin/tools/patch-rpcfw.sh >/dev/null 2>&1 || { echo "FAIL patch-rpcfw.sh lần $i"; FAIL=1; }
+done
+for f in /home/pirate/rpcfw/def/Classes.def.php /home/pirate/rpcfw/conf/Framework.cfg.php; do
+  assert_eq 1 "$(docker exec vht-logic grep -c vhtadmin "$f" | tr -d '\r')" "chạy patch hai lần: một dòng vhtadmin trong $f" || FAIL=1
+done
 
 for f in /home/pirate/rpcfw/def/Classes.def.php /home/pirate/rpcfw/conf/Framework.cfg.php; do
   if docker exec -u pirate vht-logic $PHP -c $INI -l "$f" 2>&1 | grep -q '^No syntax errors'; then

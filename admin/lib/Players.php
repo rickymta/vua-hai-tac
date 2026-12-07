@@ -174,6 +174,8 @@ class Players
         $d['prestige_num'] = Readers::user($uid, 'prestige_num');
         $d['stars'] = Readers::stars($uid);
         $d['levels'] = self::levels($uid);
+        // Thú cưỡi, trang trí, danh hiệu, pet chính/phụ đã có (thao tác "Cấp thẳng" kiểm trước và xác nhận bằng hàm này).
+        $d['grants'] = Readers::grants($uid);
         // Số dư xu portal + 20 dòng sổ (null: pid không khớp tài khoản nào).
         $d['portal'] = Wallet::forAccount((int)$u['pid']);
         return $d;

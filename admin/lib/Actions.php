@@ -85,7 +85,20 @@ class Actions
             }
             $res[] = $d;
         }
+        foreach (self::grantTypes() as $type => $label) {
+            $res[] = array('key' => 'grant_' . $type, 'group' => 'grant', 'label' => $label, 'route' => 3, 'kind' => 'grant',
+                'grant' => $type, 'min' => null, 'max' => null, 'note' => self::GRANT_NOTE);
+        }
         return $res;
+    }
+
+    const GRANT_NOTE = 'Cấp thẳng vào tài khoản, không thu hồi được.';
+
+    // Cấp thẳng (VhtAdmin::grant): loại => nhãn. Loại trùng với Catalog::grants và Readers::grants.
+    public static function grantTypes()
+    {
+        return array('ride' => 'Thú cưỡi', 'decoration' => 'Trang trí thú cưỡi', 'pet' => 'Pet chính',
+            'copet' => 'Pet phụ', 'title' => 'Danh hiệu');
     }
 
     // Điểm sao (VhtAdmin::addStars): kind => nhãn.
@@ -397,6 +410,9 @@ class Actions
         if ($def['kind'] === 'level') {
             return self::execLevel($def, $uid, $params);
         }
+        if ($def['kind'] === 'grant') {
+            return self::execGrant($def, $uid, $params);
+        }
         return self::fail(null, 'Thao tác chưa được hỗ trợ');
     }
 
@@ -633,6 +649,77 @@ class Actions
         }
         return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
             'message' => 'Đã thêm tướng ' . $name . ' (' . $htid . ')');
+    }
+
+    // Số mục đã có của một loại cấp thẳng (pet/copet: số con, kể cả trong kho).
+    private static function grantCount(array $g, $type)
+    {
+        return isset($g[$type]['tids']) ? count($g[$type]['tids']) : count($g[$type]);
+    }
+
+    private static function countOf(array $list, $id)
+    {
+        $n = 0;
+        foreach ($list as $v) {
+            if ($v === $id) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    // Cấp thẳng một thú cưỡi / trang trí / pet chính / pet phụ / danh hiệu (VhtAdmin::grant). before/after là số mục đã có.
+    private static function execGrant(array $def, $uid, array $params)
+    {
+        $type = $def['grant'];
+        $label = mb_strtolower($def['label'], 'UTF-8');
+        $id = self::parseInt(isset($params['id']) ? $params['id'] : null);
+        if ($id === null) {
+            return self::fail(null, 'Mã phải là số nguyên');
+        }
+        $name = Catalog::grantName($type, $id);
+        if ($name === null) {
+            return self::fail(null, 'Mã không có trong danh mục');
+        }
+        $g = Readers::grants($uid);
+        $before = self::grantCount($g, $type);
+        $isPet = in_array($type, array('pet', 'copet'), true);
+        if ($isPet) {
+            // Cùng điều kiện mà VhtAdmin::grant / EnPet::hatch kiểm. Pet trùng loại được phép.
+            $p = $g[$type];
+            if ($p['room'] == 0) {
+                return self::fail($before, 'Người chơi chưa xây phòng pet');
+            }
+            if (!$p['open']) {
+                return self::fail($before, 'Người chơi chưa mở tính năng ' . $label);
+            }
+            if ($p['used'] >= $p['slots']) {
+                return self::fail($before, 'Hết chỗ chứa ' . $label);
+            }
+            $same = self::countOf($p['tids'], $id);
+            $check = function () use ($uid, $type, $id, $same) {
+                $g = Readers::grants($uid);
+                return Actions::countOf($g[$type]['tids'], $id) >= $same + 1;
+            };
+        } else {
+            if (in_array($id, $g[$type], true)) {
+                return self::fail($before, 'Người chơi đã có ' . $label . ' này');
+            }
+            $check = function () use ($uid, $type, $id) {
+                $g = Readers::grants($uid);
+                return in_array($id, $g[$type], true);
+            };
+        }
+        self::markSent($before);
+        GameWrite::callAdmin($uid, 'grant', array($type, $id));
+        self::afterSend();
+        $ok = self::waitExact($check);
+        $after = self::grantCount(Readers::grants($uid), $type);
+        if (!$ok) {
+            return self::unconfirmed($before, $after);
+        }
+        return array('ok' => true, 'before' => $before, 'after' => $after, 'clamped' => false,
+            'message' => 'Đã cấp ' . $label . ' ' . $name . ' (' . $id . ')');
     }
 
     private static function readReset($uid, $kind)

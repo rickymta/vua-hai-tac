@@ -25,10 +25,21 @@ TMP=
 cleanup() { [ -z "$TMP" ] || rm -f "$TMP"; }
 die() { cleanup; echo "patch-rpcfw: $1" >&2; exit 1; }
 
+# lint FILE: php -l báo "No syntax errors". php CLI trong vht-logic dùng gần 1 GB bộ nhớ lúc khởi động và thỉnh thoảng
+# thoát mã 254 mà không in gì (khoảng 1/40 lần): thử lại tối đa 3 lần. Lỗi cú pháp thật thì cả 3 lần đều hỏng.
+lint() {
+  for _ in 1 2 3; do
+    if "$PHP" -c "$INI" -l "$1" 2>/dev/null | grep -q '^No syntax errors'; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # publish FILE: kiểm bản tạm $TMP rồi thay file thật.
 publish() {
   [ "$(grep -c "vhtadmin" "$TMP")" = 1 ] || die "bản vá không có đúng một dòng vhtadmin: $1 (file thật giữ nguyên)"
-  "$PHP" -c "$INI" -l "$TMP" 2>/dev/null | grep -q '^No syntax errors' || die "php -l lỗi trên bản vá: $1 (file thật giữ nguyên)"
+  lint "$TMP" || die "php -l lỗi trên bản vá: $1 (file thật giữ nguyên)"
   keep "$1"
   mv "$TMP" "$1" || die "không thay được file: $1"
   TMP=
@@ -52,7 +63,7 @@ fi
 
 f=$R/conf/Framework.cfg.php
 E=$(eol "$f")
-PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true),"
+PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true, 'grant' => true),"
 if ! grep -q "'vhtadmin'" "$f"; then
   [ "$(grep -c "^	static \\\$ARR_PRIVATE_METHOD = array ($E\$" "$f")" = 1 ] || die "không tìm thấy đúng một dòng ARR_PRIVATE_METHOD trong $f"
   TMP=$f.vhttmp.$$
@@ -60,8 +71,8 @@ if ! grep -q "'vhtadmin'" "$f"; then
   sed -i "/^	static \\\$ARR_PRIVATE_METHOD = array ($E\$/a\
 \			$PRIV$E" "$TMP"
   publish "$f"
-elif ! grep -q "'sendItems'" "$f"; then
-  # Dòng cũ (thiếu hàm mới) đã có: thay cả dòng bằng danh sách mới.
+elif ! grep -qF "$PRIV" "$f"; then
+  # Dòng cũ (danh sách hàm khác danh sách mới) đã có: thay cả dòng bằng danh sách mới.
   [ "$(grep -c "'vhtadmin' =>" "$f")" = 1 ] || die "không có đúng một dòng 'vhtadmin' => trong $f"
   TMP=$f.vhttmp.$$
   cp -p "$f" "$TMP"
@@ -72,7 +83,7 @@ fi
 [ "$(grep -c "vhtadmin" "$f")" = 1 ] || die "$f không có đúng một dòng vhtadmin"
 
 for f in "$R/def/Classes.def.php" "$R/conf/Framework.cfg.php" "$R/module/vhtadmin/VhtAdmin.class.php"; do
-  "$PHP" -c "$INI" -l "$f" 2>/dev/null | grep -q '^No syntax errors' || die "php -l lỗi: $f"
+  lint "$f" || die "php -l lỗi: $f"
 done
 
 if [ "$(id -u)" = 0 ]; then
