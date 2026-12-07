@@ -1,0 +1,62 @@
+# Phụ bản tổ đội: cho phép đánh một mình
+
+Yêu cầu: trong "Danh sách tổ đội" (ví dụ "Quân chiến dịch thị trấn Shells", P.bản 20), một người tạo đội là bấm
+khai chiến được ngay. Đội đông người (tới số tối đa hiện có) vẫn chạy như cũ.
+
+## Số người tối thiểu nằm ở ba nơi
+
+| Nơi | File | Trước | Vai trò |
+|---|---|---|---|
+| Client | `copy_team.xml` trong `assets/T9NuoYa/assets/xmls/xmls.txt` | `minPlayerNum` 3 (11 + 10 đội quân), 2 (129), 1 (23) | `TeamMediator.onStart()` (TeamModule.swf): nếu số thành viên < `minPlayerNum` thì hiện tip `teamModule.33` và **không gửi** `team.start`. Đây là lý do đội 2/3 ở "Shells" (3~3) không khai chiến được. Khung "Số tổ đội" hiện `min～max`. |
+| lcserver | `lcserver/data/copy_team.csv` (cột `minPlayerNum`) | đã là 1 cho cả 173 đội quân | `team.start` báo `lack_member` nếu thiếu người. **Không sửa.** |
+| Server PHP | btstore `rpcfw/data/btstore/GROUP_ARMY` (`least_join_num`) | 2 (132), 3 (18), 1 (23) | `GroupBattleBase::doAttack` ném `fake` nếu `count(teamList)` < `least_join_num` hoặc > `max_join_num`. |
+
+## Ràng buộc thứ hai: số trận thắng liên tiếp (maxWin)
+
+Trận tổ đội là chuỗi đấu lần lượt (`BattleManager`, 3 sàn đấu chung một hàng đợi). Mỗi người chơi thắng liên tiếp
+`max_win_times` trận thì rút khỏi trận. Bên tấn công chỉ thắng khi hàng đợi quái hết trước. Đi một mình với maxWin 3
+gặp 5–6 tiểu đội quái thì luôn thua, dù mạnh đến đâu. Vì vậy với mỗi đội quân, nếu `max(1, maxWin)` nhỏ hơn số tiểu đội
+quái thì nâng maxWin lên bằng số tiểu đội. Giá trị rỗng `''` được PHP tính là 1 trận, nên các đội quân chỉ có một tiểu
+đội giữ nguyên. Đội nhiều người không bị ảnh hưởng gì, chỉ là mỗi người được đánh nhiều trận hơn trước khi rút.
+
+## Thay đổi
+
+- `GROUP_ARMY`: `least_join_num` = `"1"` (150 đội quân đổi), `max_win_times` nâng ở 147 đội quân (thường 3 → 5/6/7,
+  đội quân hoạt động 4 → 10). Script: `solo_group_army.php` (unserialize, kiểm tra serialize round-trip, ghi file tạm
+  rồi rename). Kiểu dữ liệu (chuỗi) giữ nguyên.
+- `xmls.txt`: chỉ ghi lại entry `copy_team.xml`, `minPlayerNum="1"` (150 đổi), `maxWin` nâng theo cùng quy tắc
+  (149 đổi). Mọi entry khác giữ nguyên từng byte (script tự kiểm tra). Script: `solo_copy_team_xml.py`.
+- Đối chiếu client và server sau khi sửa: 173/173 đội quân có `min` = 1. maxWin khớp ở 172 đội quân. Riêng 10000038 có
+  server `max_win_times` 12 (từ trước), client hiện 6. Đây chỉ là số hiển thị, không sửa.
+- Nạp lại php-fpm đúng 1 lần (`kill -USR2 10`, khoảng 12:19 giờ container, 2026-12-07).
+
+| File | md5 trước | md5 sau |
+|---|---|---|
+| `GROUP_ARMY` | `dfb237ded636658e5b483e52cd343155` | `ad82cd0f6d0757ecfbbce9948ea1f307` |
+| `xmls.txt` | `7107e09c1b98561d3ddbd7f627e28bc5` | `200834a2771964dc374852cc34f753b6` |
+
+Sao lưu: `_backups/team-copy-20261207/GROUP_ARMY.orig`, `_backups/team-copy-20261207/xmls.txt.orig`.
+Đã chép vào vht-logic (`rpcfw/data/btstore`, `www/T9NuoYa/...`), vht-web (`www/T9NuoYa/...`), `source/` và `assets/`.
+
+Sinh lại từ bản gốc:
+
+```
+python docs/team-copy/solo_copy_team_xml.py _backups/team-copy-20261207/xmls.txt.orig assets/T9NuoYa/assets/xmls/xmls.txt
+php docs/team-copy/solo_group_army.php <GROUP_ARMY gốc> <GROUP_ARMY ra>   # chạy trong vht-logic bằng user pirate
+```
+
+## Kiểm thử
+
+- **Trong game (uid 25600, người dùng tự bấm sau khi cài):** log lcserver lúc 12:20:48–12:20:50 ghi lần lượt
+  `copy.createTeam` → `team.start` (đội 1 người, lcserver cho qua) → `copy.groupAttack err:ok` →
+  `copy.addGroupEnemyDefeatInfo err:ok` → `sendMsg` thưởng → `battle.getRecord`. `t_group_battle.normal_times` của
+  25600 giảm 20 → 19. Lượt chỉ bị trừ ở nhánh thắng, nên trận một người đã thắng, nhận thưởng và trừ lượt đúng.
+- **CLI `test_doattack.php`:** gọi `GroupBattleBase::doAttack`, tức kiểm tra số người và chạy trận thật qua battle
+  server, nhưng không tính thưởng.
+  - 100001 (5 tiểu đội, maxWin 5): [20400] một mình **thắng**, [25601, 20400] **thắng**, đội 4 người → `fake` (vượt
+    max 3, đúng).
+  - 100010 (6 tiểu đội, maxWin 6): [20400] một mình **thắng**.
+  - [25601] một mình thua vì nhân vật quá yếu (chiến lực 4.296), không liên quan giới hạn.
+- Tài khoản test tportal1 (25601) còn ở đoạn hướng dẫn đầu game: nút Tổ đội chưa mở, chưa có phụ bản nào, nên không
+  thử được UI bằng tài khoản này. Các dòng `t_copy` chèn tạm cho 25601 đã xoá lại sau khi thoát game.
+- Client vẫn nạp `xmls.txt` mới bình thường, không lỗi phân tích XML. Sau khi F5, khung "Số tổ đội" sẽ hiện `1～3`.
