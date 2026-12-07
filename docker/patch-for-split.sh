@@ -90,9 +90,7 @@ sed -i -e "s/\(LCSERVER_PUBLIC_HOST *= *'\)192\.168\.0\.142'/\1$LOGIC'/" \
 f=rpcfw/conf/WhiteList.cfg.php; keep "$f"
 sed -i "s/'192\.168\.0\.142'/'$LOGIC','$WEB'/" "$f"
 grep -q "'$WEB'" "$f"
-f=www/app/dh/ajax.php; keep "$f"
-sed -i "s#http://192\.168\.0\.142:10001/#http://$WEB:10001/#" "$f"
-grep -q "http://$WEB:10001/" "$f"
+# (The portal reaches web:10001 itself: www/portal/lib/bootstrap.php reads WEB from /etc/vht-split.env.)
 
 # 5. nginx (web): PHP is executed by php-fpm in logic (same file paths in both containers).
 f=programs/nginx/conf/nginx.conf; keep "$f"
@@ -113,6 +111,14 @@ f=programs/nginx/conf/nginx.conf
 # The portal pages T9NuoYa*.html are served as static files; never let browsers cache them (sid/session changes).
 grep -q '^ *location ~ \^/T9NuoYa/' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ~ ^/T9NuoYa/.*\\.html$ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
 grep -q '^ *location ~ \^/T9NuoYa/\.\*\\\.html\$ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
+# Client config (xmls.txt, a zip Ruffle fetches itself): revalidate every load, or a stale cached copy keeps
+# old title.xml/itemconfig.xml and the client crashes on ids it does not know (HUD missing).
+grep -q 'T9NuoYa/assets/xmls/' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /T9NuoYa/assets/xmls/ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
+grep -q '^ *location \^~ /T9NuoYa/assets/xmls/ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
+# Main.swf and module SWFs are patched in place (ruffle/patches, ruffle/module-patches): revalidate every load,
+# or browsers keep the old file for days (the originals carry a 2015 Last-Modified, so heuristic caching is long).
+grep -q 'T9NuoYa/(rf/Main' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ~ ^/T9NuoYa/(rf/Main\\.swf|(rf/)?assets/modules/.*\\.swf)$ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
+grep -qF 'location ~ ^/T9NuoYa/(rf/Main\.swf|(rf/)?assets/modules/.*\.swf)$ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
 grep -q '_admincp_v4' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
 grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
 mkdir -p admin/log
@@ -123,6 +129,6 @@ chown -R 500:500 admin programs/nginx/conf/admin.conf
 sh admin/tools/patch-rpcfw.sh
 
 chown 500:500 lcserver/conf/game20002.xml dataproxy/conf/config.xml phpproxy/conf/module.xml \
-    www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \
+    www/core/config.php www/_admincp_v4/app/DbConfig.php \
     rpcfw/lib/api/hzw_*.php rpcfw/optool/conf/Server.cfg.php rpcfw/conf/WhiteList.cfg.php
 echo "patch-for-split: done ($N.0/24)"

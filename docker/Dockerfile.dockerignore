@@ -4,9 +4,11 @@
 !source/home/pirate/**
 !assets/T9NuoYa/**
 !assets/WebRes/**
+!portal/www/**
 !ruffle/T9NuoYa_ruffle.html
 !ruffle/ws_tcp_bridge.py
 !ruffle/patched/rf/Main.swf
+!ruffle/patched/modules/**
 !Tool/ruffle/ruffle.js
 !Tool/ruffle/*.wasm
 !Tool/ruffle/LICENSE_*

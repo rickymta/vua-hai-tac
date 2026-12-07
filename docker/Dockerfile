@@ -46,6 +46,9 @@ COPY --chown=500:500 source/home/pirate/ /home/pirate/
 # Flash client (Main.swf, modules, assets) and portal resources.
 COPY --chown=500:500 assets/T9NuoYa/ /home/pirate/www/T9NuoYa/
 COPY --chown=500:500 assets/WebRes/ /home/pirate/www/WebRes/
+# New portal (home, login/register, card top-up, gold transfer, /play.php); overwrites the old
+# index.php/member.php/app/Game pages. patch-for-docker.sh common deletes the rest of the old portal.
+COPY --chown=500:500 portal/www/ /home/pirate/www/
 # Ruffle (Flash emulator), the Ruffle page and the WebSocket->TCP bridge.
 COPY --chown=500:500 Tool/ruffle/ruffle.js Tool/ruffle/LICENSE_APACHE Tool/ruffle/LICENSE_MIT /home/pirate/www/ruffle/
 COPY --chown=500:500 Tool/ruffle/*.wasm /home/pirate/www/ruffle/
@@ -53,6 +56,8 @@ COPY --chown=500:500 ruffle/T9NuoYa_ruffle.html /home/pirate/www/T9NuoYa/
 # Main.swf rebuilt for Ruffle (load-time fixes, see ruffle/patches). Served as rf/Main.swf:
 # loading.swf only accepts a file named Main.swf, and Main loads its assets relative to itself.
 COPY --chown=500:500 ruffle/patched/rf/Main.swf /home/pirate/www/T9NuoYa/rf/Main.swf
+# Module SWFs with int->Number fixes for resources above 2^31 (see ruffle/module-patches, ruffle/build_modules.sh).
+COPY --chown=500:500 ruffle/patched/modules/ /home/pirate/www/T9NuoYa/assets/modules/
 COPY --chown=500:500 ruffle/ws_tcp_bridge.py /home/pirate/ruffle_bridge/
 
 # Admin dashboard (nginx/php-fpm config templates, PHP code, static UI).

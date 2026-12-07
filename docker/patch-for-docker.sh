@@ -23,23 +23,28 @@ grep -q __LCSERVER_PUBLIC_IP__ lcserver/conf/game20002.xml.tpl
 grep -q '<max_request_per_second>200<' lcserver/conf/game20002.xml.tpl
 
 # 3. Everything else that pointed at the VM's own IP now points at localhost inside the container.
-for f in www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \
+for f in www/core/config.php www/_admincp_v4/app/DbConfig.php \
          rpcfw/lib/api/hzw_addhero.php rpcfw/lib/api/hzw_mail.php rpcfw/lib/api/hzw_recharge.php \
          rpcfw/optool/conf/Server.cfg.php rpcfw/conf/WhiteList.cfg.php; do
     keep "$f"
     sed -i 's/192\.168\.0\.142/127.0.0.1/g' "$f"
 done
 
-chown 500:500 lcserver/conf/game20002.xml.tpl www/core/config.php www/_admincp_v4/app/DbConfig.php www/app/dh/ajax.php \
+chown 500:500 lcserver/conf/game20002.xml.tpl www/core/config.php www/_admincp_v4/app/DbConfig.php \
     rpcfw/lib/api/hzw_*.php rpcfw/optool/conf/Server.cfg.php rpcfw/conf/WhiteList.cfg.php
 echo "patch-for-docker: single done"
 exit 0
 fi
 
 # ---- common ----
-# 1. Portal opens the Ruffle page instead of the swfobject/Flash page (relative URL: works on any host).
-keep www/app/Game/game.php
-sed -i 's#http://192\.168\.0\.142/T9NuoYa/T9NuoYa\.html#/T9NuoYa/T9NuoYa_ruffle.html#' www/app/Game/game.php
+# 1. The new portal (portal/www, copied over www/ by the Dockerfile; see
+#    docs/superpowers/specs/2026-12-06-portal-design.md) replaces the old one. Remove the old
+#    pages it no longer uses: SQL injection everywhere, plaintext passwords, phpinfo(), a public
+#    database dump. app/Game/game.php and index.php are now redirects to /play.php.
+[ -f www/portal/api.php ] && [ -f www/play.php ] && grep -q play.php www/app/Game/game.php
+rm -rf www/app/sys www/app/dh www/WebRes/mail
+rm -f www/core/Cx_Ajax.php www/l.php www/phpinfo.php www/top.php www/f12.js www/t9-rxsg-web.sql \
+      www/*.bak www/app/Game/*.bak
 
 # 2. lcserver: request limit (the listen address is set by "single" or patch-for-split.sh).
 #    The per-connection limit of 40 requests/s is raised to 200: Ruffle holds back what the game
@@ -94,5 +99,5 @@ rm -f programs/mysql/var/mysql.pid programs/mysql/var/*.sock phpproxy/var/*.sock
 : > programs/nginx/logs/error.log
 chown -h 500:500 www/T9NuoYa/rf/*
 chown -R 500:500 battle/log dataproxy/log lcserver phpproxy rpcfw/log programs/nginx/logs ruffle_bridge \
-                 www/app/Game www/core www/_admincp_v4/app www/app/dh rpcfw/lib/api rpcfw/optool/conf rpcfw/conf
+                 www/app/Game www/core www/_admincp_v4/app www/portal rpcfw/lib/api rpcfw/optool/conf rpcfw/conf
 echo "patch-for-docker: common done"

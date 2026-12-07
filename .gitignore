@@ -6,6 +6,7 @@
 !/admin/
 !/docker/
 !/docs/
+!/portal/
 !/INVESTIGATION.md
 /docker/*.log
 /admin/data/*.json
