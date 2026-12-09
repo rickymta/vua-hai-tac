@@ -36,6 +36,8 @@
 ## Dữ liệu tài khoản thử tportal2 đã chỉnh để thử được
 - Không có bến cảng (port 0): ngày mới `KitchenLogic::sellAll` gọi `Port::getPortExtendAttr(0)` → `user.userLogin`
   lỗi `config`, không vào được game. Đã gán cảng trung lập 7 bằng `Port::moveIntoPort` qua CLI.
-  (Lỗi gốc ở nhà bếp với người chơi chưa có cảng vẫn còn.)
+  Lỗi gốc đã sửa (2026-12-10): `KitchenLogic::_sellBelly` khi cảng 0 dùng `PortDef::$PORT_ATTRS_DEFAULT` và hệ số
+  `KitchenConf::LITTLE_WHITE_PERCENT`, giống `CaptainLogic::getSailBelly`. Bản gốc ở `_backups/kitchen-port0-20261210/`.
+  Thử CLI: uid 25601 (cảng 0) tính được 6912 bạc, bằng uid 25600 (cảng 34) cùng món.
 - Chưa chọn phe (group 0): blood.xml có `Group="2"` (chỉ "cùng phe") nên combobox Hạn chế rỗng và nút Tạo không làm gì.
   Đã gán phe 1 bằng `User::setGroup` qua CLI khi tài khoản offline.
