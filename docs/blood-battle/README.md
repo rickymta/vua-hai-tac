@@ -31,7 +31,7 @@
   Đã chuyển sang nhiệm vụ phụ 38106 "[Phụ]Huyết chiến đến cùng", trạng thái ACCEPT (3), bằng `fix_switch_blood.php`.
   md5 0e45eaa1… → ce505005…; sao lưu `_backups/blood-20261209/SWITCH.orig`; nạp lại php-fpm (USR2) một lần.
 - Người chơi đã nhận 38106 sẽ được `fixSwitch()` mở công tắc khi đăng nhập lại (F5). Không cần build lại Main.swf.
-- Còn công tắc khác trỏ vào nhiệm vụ không tồn tại: 510001→52, 620001→62, 630001→63, 199996→60 (chưa sửa).
+- Các công tắc khác trỏ vào nhiệm vụ không tồn tại (52, 60, 62, 63): xem `docs/feature-switches/README.md`.
 
 ## Dữ liệu tài khoản thử tportal2 đã chỉnh để thử được
 - Không có bến cảng (port 0): ngày mới `KitchenLogic::sellAll` gọi `Port::getPortExtendAttr(0)` → `user.userLogin`
