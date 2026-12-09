@@ -32,7 +32,8 @@ chỉ là vỏ, gọi `train.map.player.HeroRole`/`PetRole`/`SpiritRole` của T
 sh ruffle/build_module_with_main.sh TownModule     # cần PY trỏ tới python 3 (máy này: wrapper gọi `py -3`)
 ```
 - Gốc: `assets/T9NuoYa/assets/modules/TownModule.swf` md5 `a6eb0bd3…` (sao lưu `_backups/avatar-layering-20261210/`).
-- Bản vá: `ruffle/patched/modules/TownModule.swf` md5 `67fd1789d77c08bc2767ca7a3fee1542`, chép vào
+- Bản vá: `ruffle/patched/modules/TownModule.swf` md5 `65ea5b57e97a63e97f6d9a91191bd7ea` (gồm cả tên pet tiếng Việt
+  ở phần pet phụ bên dưới; bản chỉ có sắp lớp là `67fd1789…`, lưu ở `_backups/avatar-layering-20261210/`), chép vào
   `/home/pirate/www/T9NuoYa/assets/modules/` của vht-web và vht-logic (`rf/assets` là symlink tới đó).
   `curl http://localhost/T9NuoYa/rf/assets/modules/TownModule.swf | md5sum` khớp.
 - Main.swf **không đổi** (vẫn `86322e09…`).
@@ -73,7 +74,48 @@ Game **có** pet phụ, nhưng bản máy chủ này **không bao giờ** đưa 
     (`conf/Framework.cfg.php` 304/363) nhưng không có mã (`ICoPet.class.php` 237–238 chỉ là chú thích): mã máy chủ
     (2013-03) cũ hơn client. Vì vậy nút Theo / Không theo trong bảng pet cũng không có tác dụng ở máy chủ.
 
-**Đề xuất (chưa làm):**
+## Làm pet phụ hiện trong thành phố (2026-12-10, theo yêu cầu "Làm pet phụ")
+
+**lcserver hỗ trợ sẵn.** Đọc mã máy của `CTownCommand::doAddSubPlayer`: mỗi người chơi giữ mảng `arrPid`; hàm duyệt mảng,
+chỉ báo "subPlayer:%d for user:%lu already exists" khi trùng đúng pid. Vậy một người chơi có thể có nhiều sub player.
+
+**Máy chủ (rpcfw, vht-logic + `source/`; không cần nạp lại php-fpm):**
+- Mới `module/pet/PetFollow.class.php` (+ `petfollow` trong `def/Classes.def.php`) và bảng `t_pet_follow`
+  (`t_pet_follow.sql`, đã tạo trong `pirate20002`): cờ `is_show_pet` / `is_show_copet`. Không có dòng = cả hai đều theo.
+- Pet phụ là sub player với **pid = 100000 + id pet phụ** (khớp quy ước `pid > 100000` của client).
+- `MyCoPet::changeCurPet` gọi `PetFollow::onCoPetChanged`: bỏ con cũ (`delPet`) và thêm con mới (`addPet`) nếu đang bật theo.
+  Bao gồm trang bị, tháo, bán, đổi thành trứng.
+- `City::enterTown`, `Boss`, `AbyssCopy`, `GuildLogic` (mọi chỗ gọi `RPCContext::enterTown`): gọi thêm
+  `PetFollow::addCoPetToTown()` để pet phụ đi theo khi vào thành phố.
+- Viết `copet.setFollow(bool)` và `pet.setFollow(bool)` (trước chỉ có tên trong `Framework.cfg`). Chỉ gửi add/del cho
+  lcserver khi cờ thật sự đổi. `copet.getUserPetInfo` / `pet.getUserPetInfo` trả thêm `is_show_copet` / `is_show_pet`,
+  nên cửa sổ "Cài đặt đem Pet" (Đảo Trân Thú → nút đầu tiên) hiện đúng trạng thái.
+- Pet chính: `PetLogic::equip` và `City::userInfoForEnterTown` chỉ gửi pet chính khi `is_show_pet` = 1.
+- Sao lưu bản trong container trước khi sửa: `_backups/avatar-layering-20261210/rpcfw/`.
+
+**Client (TownModule, `patches/.../PetRole.as`):** `PetRole.initPet` lấy tên theo `pet.xml` (tiếng Việt) thay cho tên
+btstore máy chủ gửi (tiếng Trung, vd. "地狱犬" → "Cerberus"). Áp dụng cho cả pet chính. Client sẵn có phần còn lại
+(`TownProxy`: `pid > 100000` → `petDistance = 2`; `MapMaster.addPetRole` dựng `MyPetRole` đi theo).
+Lần đầu tôi vá thẳng `TownProxy` thì trong lần thử không thấy nhân vật (có thể chỉ do cửa sổ túi đồ che), nên đổi sang
+vá `PetRole` cho chắc. `TownProxy` giữ nguyên bản gốc.
+
+**Kiểm chứng (tportal2, đã hỏi các session khác):** trang bị pet phụ Cerberus (300001) và pet chính King Bam qua CLI khi
+offline, vào game:
+- `copet-two-pets.jpg`: cả hai pet đi theo, pet phụ đi sau pet chính, tên tiếng Việt, nhân vật đứng trước.
+- `copet-follow-window.jpg`: cửa sổ "Cài đặt đem Pet" đọc đúng cờ từ máy chủ.
+- Chọn "Ko đem theo" cho pet phụ → `t_pet_follow` (1, 0), log lcserver `delSubPlayer`, pet phụ biến khỏi thành phố
+  (`copet-hidden.jpg`). Chọn lại "Đem theo" → pet phụ quay lại.
+- Thử xong: thoát game, tháo cả hai pet (tportal2 `cur_pet` = 0 như cũ). Dòng `t_pet_follow` của 25602 = (1, 1).
+
+**Còn lại / lưu ý:**
+- Pet phụ có thể bị `swallow` (nuốt) trong khi đang trang bị: mã gốc không xoá `cur_pet` trong trường hợp này
+  (lỗi sẵn có, chưa sửa). Khi đó `addCoPetToTown` bỏ qua vì không còn `tid`.
+- `pet.setShowPetID` / `copet.setShowCoPetID` (chọn pet trưng ở phòng pet trên thuyền) vẫn chưa có mã máy chủ.
+- Người chơi đang online cần tải lại trang (F5) để nhận TownModule mới. Phía máy chủ có hiệu lực ngay, nhưng pet phụ
+  chỉ hiện sau lần vào thành phố kế tiếp hoặc khi trang bị lại.
+
+## Đề xuất ban đầu (đã làm theo, giữ để tham khảo)
+
 1. `CoPetLogic::equip/unequip/sell/changeToEgg`: gọi `RPCContext::addPet(100000 + $petID, $tid, $name)` /
    `delPet(100000 + $oldID)` (cộng 100000 để khỏi trùng id với pet chính và khớp quy ước `pid > 100000` của client).
 2. `City::enterTown`: sau `RPCContext::enterTown(...)`, nếu có pet phụ đang trang bị (và đang bật theo) thì `addPet` thêm nó.

@@ -1,0 +1,153 @@
+--- a/module/copet/MyCoPet.class.php
++++ b/module/copet/MyCoPet.class.php
+@@ -634,6 +634,10 @@
+ 	 */
+ 	public function changeCurPet($petID)
+ 	{
++		// VHT: pet phụ đi theo trong thành phố (docs/avatar-layering/README.md)
++		$oldPetID = isset($this->m_pet['cur_pet']) ? $this->m_pet['cur_pet'] : 0;
++		$newTID = empty($petID) || !isset($this->m_pet['va_pet_info'][$petID]['tid']) ? 0 : $this->m_pet['va_pet_info'][$petID]['tid'];
++		PetFollow::onCoPetChanged($oldPetID, $petID, $newTID);
+ 		// 更换当前装备宠物
+ 		$this->m_pet['cur_pet'] = $petID;
+ 		// 设置进session
+--- a/module/copet/CoPet.class.php
++++ b/module/copet/CoPet.class.php
+@@ -10,9 +10,25 @@
+ 		Logger::debug('CoPet::getUserPetInfo Start.');
+ 		// 获取用户宠物信息
+ 		$ret = CoPetLogic::getUserPetInfo();
++		// VHT: cờ "Theo" của pet phụ (PetDeputyData.is_show_copet)
++		if (is_array($ret))
++		{
++			$f = PetFollow::get();
++			$ret['is_show_copet'] = $f['is_show_copet'];
++		}
+ 		Logger::debug('CoPet::getUserPetInfo End.');
+ 		return $ret;
+ 	}
++
++	/**
++	 * VHT: bật/tắt pet phụ đi theo trong thành phố (bản gốc chỉ có tên trong Framework.cfg).
++	 * @param bool $isFollow
++	 */
++	public function setFollow($isFollow)
++	{
++		PetFollow::setCoPetFollow(!empty($isFollow));
++		return 'ok';
++	}
+ 	
+ 	function born($petID_left, $petID_right)
+ 	{
+--- a/module/copet/ICoPet.class.php
++++ b/module/copet/ICoPet.class.php
+@@ -234,7 +234,8 @@
+ 	function upTalentSkill($petID);
+ 	
+ 	function advanceTransfer($curPet, $objPet);
+-	// setFollow
++	// VHT: pet phụ đi theo trong thành phố
++	function setFollow($isFollow);
+ 	// setShowCoPetID
+ }
+ 
+--- a/module/pet/Pet.class.php
++++ b/module/pet/Pet.class.php
+@@ -30,10 +30,26 @@
+ 		Logger::debug('Pet::getUserPetInfo Start.');
+ 		// 获取用户宠物信息
+ 		$ret = PetLogic::getUserPetInfo();
++		// VHT: cờ "Theo" của pet chính (PetGroupData.is_show_pet)
++		if (is_array($ret))
++		{
++			$f = PetFollow::get();
++			$ret['is_show_pet'] = $f['is_show_pet'];
++		}
+ 		Logger::debug('Pet::getUserPetInfo End.');
+ 		return $ret;
+ 	}
+ 
++	/**
++	 * VHT: bật/tắt pet chính đi theo trong thành phố (bản gốc chỉ có tên trong Framework.cfg).
++	 * @param bool $isFollow
++	 */
++	public function setFollow($isFollow)
++	{
++		PetFollow::setPetFollow(!empty($isFollow));
++		return 'ok';
++	}
++
+ 	/* (non-PHPdoc)
+ 	 * @see IPet::reborn()
+ 	 */
+--- a/module/pet/PetLogic.class.php
++++ b/module/pet/PetLogic.class.php
+@@ -301,7 +301,8 @@
+ 		MyPet::getInstance()->save();
+ 		// 获取宠物信息
+ 		$petInfo = self::getUserPetInfo();
+-		// 告诉前端，显示个宠物出来
++		// 告诉前端，显示个宠物出来 (VHT: chỉ khi đang bật "Theo")
++		if (PetFollow::isShowPet())
+ 		RPCContext::getInstance()->addPet(intval($petInfo['cur_pet']), 
+ 		                                  intval($petInfo['va_pet_info'][$petInfo['cur_pet']]['tid']),
+ 		                                  btstore_get()->PET[$petInfo['va_pet_info'][$petInfo['cur_pet']]['tid']]['name']);
+--- a/module/city/City.class.php
++++ b/module/city/City.class.php
+@@ -103,6 +103,7 @@
+ 		$arr = self::userInfoForEnterTown();
+ 
+ 		RPCContext::getInstance ()->enterTown ( $town_id, $x, $y, $arr );
++		PetFollow::addCoPetToTown(); // VHT: pet phụ đi theo
+ 		RPCContext::getInstance()->setSession(TownDef::TOWN_SESSION_TOWN_ID, $town_id);
+ 
+ 		// 通知成就系统
+@@ -142,7 +143,7 @@
+ 		$arr += GuildLogic::getLoginInfo($uid);
+ 
+ 		$petInfo = EnPet::getUserCurPet ( $uid );
+-		if ($petInfo !== false)
++		if ($petInfo !== false && PetFollow::isShowPet ( $uid ))
+ 		{
+ 			$petName = $petInfo ['name'];
+ 			$petId = intval ( $petInfo ['id'] );
+--- a/module/boss/Boss.class.php
++++ b/module/boss/Boss.class.php
+@@ -168,6 +168,7 @@
+ 
+ 		$arr = City::userInfoForEnterTown();
+ 		RPCContext::getInstance ()->enterTown ( $boss_id, $x, $y, $arr );
++		PetFollow::addCoPetToTown(); // VHT: pet phụ đi theo
+ 		RPCContext::getInstance()->setSession('global.townId', $boss_id);
+ 
+ 		//通知前端当前所在人数
+--- a/module/abysscopy/AbyssCopy.class.php
++++ b/module/abysscopy/AbyssCopy.class.php
+@@ -307,6 +307,7 @@
+ 		
+ 		$arr = City::userInfoForEnterTown();
+ 		RPCContext::getInstance()->enterTown ( $townId, $x, $y, $arr, NULL, $townTemplateId);
++		PetFollow::addCoPetToTown(); // VHT: pet phụ đi theo
+ 		RPCContext::getInstance()->setSession('global.townId', $townId);
+ 		
+ 		if($dataChanged)
+--- a/module/guild/GuildLogic.class.php
++++ b/module/guild/GuildLogic.class.php
+@@ -2193,6 +2193,7 @@
+ 		$arrUserInfo = City::userInfoForEnterTown ();
+ 		$arrGuildInfo = array ('name' => $president->getUname (), 'tid' => $president->getUtid () );
+ 		RPCContext::getInstance ()->enterTown ( $guildId, $x, $y, $arrUserInfo, $arrGuildInfo, GuildConf::GUILD_TEMPLATE_ID );
++		PetFollow::addCoPetToTown(); // VHT: pet phụ đi theo
+ 		GuildUtil::setSession ( $uid, 'global.townId', $guildId );
+ 		$startTime = $arrGuild ['last_banquet_time'];
+ 		$endTime = $startTime + GuildConf::BANQUET_TIME + 30;
+--- a/def/Classes.def.php
++++ b/def/Classes.def.php
+@@ -86,6 +86,7 @@
+   'ipet' => 'module/pet/IPet.class.php',
+   'pet' => 'module/pet/Pet.class.php',
+   'mypet' => 'module/pet/MyPet.class.php',
++  'petfollow' => 'module/pet/PetFollow.class.php',
+   'tradedao' => 'module/trade/TradeDAO.class.php',
+   'sellerdao' => 'module/trade/seller/SellerDAO.class.php',
+   'seller' => 'module/trade/seller/Seller.class.php',
