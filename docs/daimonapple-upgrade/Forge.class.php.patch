@@ -1,0 +1,43 @@
+--- a/rpcfw/module/forge/Forge.class.php
++++ b/rpcfw/module/forge/Forge.class.php
+@@ -2244,7 +2244,10 @@
+ 		if($overExp > 0)
+ 		{
+ 			$item->setExp($maxExp);
+-			$cur_exp = AppleFactoryDao::get($uid, array('apple_experience'));
++			// VHT: get() tra ve mang (array + so => PHP Fatal "Unsupported operand types", client treo).
++			// getInfo() tao dong t_apple_factory mac dinh neu chua co, de exp thua khong bi mat.
++			$factory = AppleFactoryLogic::getInfo($uid);
++			$cur_exp = isset($factory['apple_experience']) ? $factory['apple_experience'] : 0;
+ 			AppleFactoryDao::update($uid, array('apple_experience'=>$cur_exp+$overExp));
+ 		} else $item->setExp($allExp);
+ 				
+@@ -2313,7 +2316,15 @@
+ 				continue;
+ 			}
+ 
+-			$exp += $fuse_item->getFuseExp();
++			// VHT: trai khong cho exp (vd. Hito Hito, Supa Supa) thi client khong tinh,
++			// server cung bo qua de khong xoa oan (giong dieu kien mergeAddExp() != 0 cua client).
++			$fuse_exp = $fuse_item->getFuseExp();
++			if ( $fuse_exp <= 0 )
++			{
++				continue;
++			}
++
++			$exp += $fuse_exp;
+ 			$bag->deleteItem($fuse_item_id);
+ 		}
+ 		
+@@ -2324,7 +2335,10 @@
+ 		if($overExp > 0)
+ 		{
+ 			$item->setExp($maxExp);
+-			$cur_exp = AppleFactoryDao::get($uid, array('apple_experience'));
++			// VHT: get() tra ve mang (array + so => PHP Fatal "Unsupported operand types", client treo).
++			// getInfo() tao dong t_apple_factory mac dinh neu chua co, de exp thua khong bi mat.
++			$factory = AppleFactoryLogic::getInfo($uid);
++			$cur_exp = isset($factory['apple_experience']) ? $factory['apple_experience'] : 0;
+ 			AppleFactoryDao::update($uid, array('apple_experience'=>$cur_exp+$overExp));
+ 		} else $item->setExp($allExp);
+ 				
