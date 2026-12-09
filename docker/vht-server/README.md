@@ -15,13 +15,13 @@ SSH: `ssh vht-server` (key `~/.ssh/vht_server`, mục `vht-server` trong `~/.ssh
 - Tài khoản thử tportal1, tportal2, tlegacy1 trên server đã đổi sang mật khẩu ngẫu nhiên (ghi trong `docs/portal-test-accounts.md`, không commit).
 
 ## Chứng chỉ SSL (Let's Encrypt, tự gia hạn)
-Cài sẵn `certbot` + `python3-certbot-nginx`; `certbot.timer` (systemd) chạy 2 lần/ngày và gia hạn khi còn dưới 30 ngày.
-Khi DNS của hai tên miền đã trỏ về server (Cloudflare: bản ghi A → 180.93.113.48):
+Đã cấp ngày 2026-12-09 cho `vht.antfarms.cloud` và `vht-admin.antfarms.cloud` (một chứng chỉ, hết hạn 2027-03-09), không đăng ký email:
 ```
-certbot --nginx -d vht.antfarms.cloud -d vht-admin.antfarms.cloud --agree-tos --register-unsafely-without-email --redirect
-certbot renew --dry-run
+certbot --nginx -n -d vht.antfarms.cloud -d vht-admin.antfarms.cloud --agree-tos --register-unsafely-without-email --redirect
 ```
-Sau đó đặt Cloudflare SSL/TLS = **Full (strict)**. WebSocket qua Cloudflare được bật sẵn.
+certbot tự sửa `/etc/nginx/sites-available/vht` (thêm `listen 443 ssl` và chuyển http → https; bản hiện tại là `vht-sites.conf` ở đây).
+`certbot.timer` (systemd) chạy 2 lần/ngày, gia hạn khi còn dưới 30 ngày và tự nạp lại nginx. `certbot renew --dry-run --no-random-sleep-on-renew` đã chạy thành công.
+DNS: Cloudflare, bản ghi A → 180.93.113.48. Nếu bật proxy (đám mây cam), để SSL/TLS ở **Full (strict)**.
 
 ## Cập nhật sau này
 Build image mới trên máy dev, chuyển lên như trên, rồi `cd /opt/vht && docker compose up -d`. Bỏ mount `nginx.conf`/`T9NuoYa_ruffle.html` khi image đã có các thay đổi đó (`docker/patch-for-split.sh` đã chặn ba đường dẫn; trang game trong repo đã có `/vht-ws/`).
