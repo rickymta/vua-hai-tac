@@ -60,6 +60,9 @@ COPY --chown=500:500 ruffle/fonts/ /home/pirate/www/T9NuoYa/fonts/
 COPY --chown=500:500 ruffle/patched/rf/Main.swf /home/pirate/www/T9NuoYa/rf/Main.swf
 # Module SWFs with int->Number fixes for resources above 2^31 (see ruffle/module-patches, ruffle/build_modules.sh).
 COPY --chown=500:500 ruffle/patched/modules/ /home/pirate/www/T9NuoYa/assets/modules/
+# UI SWFs with Chinese text images redrawn in Vietnamese (docs/red-paper): moduleUi/swfs/redPaperModule.swf, ui/UIAsset.swf.
+COPY --chown=500:500 ruffle/patched/moduleUi/ /home/pirate/www/T9NuoYa/assets/moduleUi/
+COPY --chown=500:500 ruffle/patched/ui/ /home/pirate/www/T9NuoYa/assets/ui/
 COPY --chown=500:500 ruffle/ws_tcp_bridge.py /home/pirate/ruffle_bridge/
 
 # Admin dashboard (nginx/php-fpm config templates, PHP code, static UI).
