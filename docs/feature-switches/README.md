@@ -9,7 +9,7 @@ trong `TASKS` nên không bao giờ mở:
 |---|---|---|---|---|
 | 50 BLOOD | Huyết chiến đến cùng (icon) | 380001 | đã viết lại (`docs/blood-battle/`) | → nhiệm vụ phụ 38106, khi nhận |
 | 60 HAKI_MANLY | Haki cho nhân vật chính (nhân vật chính hiện trong danh sách truyền Haki) | 199996 | `haki.convert` có `convertMaster` | → nhiệm vụ 15, khi xong (cùng lúc mở Haki, công tắc 54) |
-| 52 BOAT_BATTLE | Tiến công hải quân (`attackOnGeneralsEnterBTN`, `boatbattle.*`) | 510001 | stub: chỉ `boatBattleUserInfo` rỗng | **giữ khoá** |
+| 52 BOAT_BATTLE | Tiến công hải quân (`attackOnGeneralsEnterBTN`, `boatbattle.*`) | 510001 | đã viết (`docs/boat-battle/`), chưa đánh trận thật trên trình duyệt | → nhiệm vụ chính 101004, khi xong (`fix_switch_boat.php`); nên khoá lại tới khi thử xong |
 | 62 | Khiêu chiến cuối cùng / Mười hai núi (`btn_TwelveMountainBtn`, `twelvemountain.*`) | 620001 | stub: chỉ `getTwelveMountainInfo` | **giữ khoá** |
 | 63 ELVES_SYSTEM | Rừng Tinh Linh (nút Tinh linh dưới thanh công cụ, `elvessystem.*`) | 630001 | stub: 2 hàm trả mảng rỗng | **giữ khoá** |
 
