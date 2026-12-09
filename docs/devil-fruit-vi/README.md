@@ -231,10 +231,36 @@ Ngoài tên, các trái sau chỉ còn sót chữ Trung ở mô tả / dòng gi�
 - Trong game (tportal2, uid 25602, localhost): gửi thư hệ thống 5 trái (400026, 83215, 83031, 83229, 83041) bằng
   `MailSender::send`. Rê chuột tệp đính kèm trong thư: tooltip "Trái Gura Gura" và "Trái Lốc Xoáy·Hố Đen" hiện
   tiếng Việt đủ (tên, loại, thuộc tính, mô tả, chăm sóc, giác tỉnh). Đây là bản đầu; bản rút gọn chưa xem lại trong game.
-- Xem lại bản rút gọn (xmls.txt 1147769f) trong game, tportal1 (uid 25601), lúc 2026-12-09 khoảng 16:20 (giờ VN). Gửi thư 400026 và 83215, rê chuột tệp đính kèm:
+- Xem lại bản rút gọn (xmls.txt 1147769f) trong game, tportal1 (uid 25601), lúc 2026-12-09 khoảng 22:15 (giờ VN). Gửi thư 400026 và 83215, rê chuột tệp đính kèm:
   - Tooltip "Trái Gura Gura" và "Trái Lốc Xoáy·Hố Đen" toàn tiếng Việt.
   - Dòng cuối "Chăm sóc đạt Lv.12 sẽ mở" nằm trong khung game, không bị cắt.
-  - Dòng "[Loại]: Hiệu quả miễn dịch,Hiệu quả…" của trái dung hợp dài hơn bề rộng tooltip. Chuỗi này lấy từ Main.swf,
-    không phải itemconfig, và đã như vậy trước đợt này.
+  - Dòng "[Loại]: Hiệu quả miễn dịch,Hiệu quả…" của trái dung hợp dài hơn bề rộng tooltip. Đã sửa, xem mục bên dưới.
 - Chưa thử: túi đồ và cửa sổ Cường hoá (chỉ xem tooltip trong thư). Thư chưa nhận.
 - 5 chuỗi Main.swf đã có trong bản build lúc 15:13 UTC của session túi 20 trang. Bản này (md5 `444331fe7aba0278e4dd37c725d957d4`) đã lên vht-web và vht-logic. Giải nén SWF thấy đủ các chuỗi "Kinh nghiệm trái", "Không có trái ác quỷ này", "Bấm vào đây để tìm", "Tìm trái".
+
+## Rút gọn dòng [Loại] của trái ác quỷ (Main.swf)
+
+- Nguồn: `IconInfoMC.getShowEffect` tách `effectType` theo `|`, lấy chuỗi từng loại và nối bằng dấu phẩy.
+  Năm khoá dưới đây chỉ dùng ở hàm này. Đã sửa trong `ruffle/patches/zh_CN$Globalization_properties.as`, giữ CRLF:
+
+  | Khoá | effectType | Trước | Sau |
+  |---|---|---|---|
+  | infoMc.76 | 1 | Hiệu quả s.thương | S.thương |
+  | infoMc.77 | 2 | Hiệu quả giảm s.thương | Giảm ST |
+  | infoMc.78 | 3 | Hiệu quả trả lại | Phản đòn |
+  | infoMc.79 | 4 | Hiệu quả khống chế | Khống chế |
+  | infoMc.80 | 5 | Nộ ban đầu | Nộ đầu |
+  | infoMc.88 | 6 | Hiệu quả miễn dịch | Miễn dịch |
+
+- Chuỗi ghép dài nhất giờ là "Khống chế,Miễn dịch" (19 ký tự). Trước đây có chuỗi tới 35 ký tự, như "Hiệu quả miễn dịch,Hiệu quả trả lại".
+- Bản thử đầu chỉ bỏ "Hiệu quả" ("Giảm s.thương,Nộ ban đầu"), nhưng vẫn lố tooltip vài pixel, nên rút gọn thêm "Giảm ST" và "Nộ đầu".
+- Main.swf build lại bằng `sh ruffle/build_main.sh` từ toàn bộ `ruffle/patches`, md5 **`0ad7313cf775f4df5168afa205ecfc41`**.
+  - Đã đưa lên vht-web và vht-logic (`/home/pirate/www/T9NuoYa/rf/Main.swf`, pirate:pirate, 755) và `ruffle/patched/rf/Main.swf`.
+  - Bản trước: `_backups/devil-fruit-vi-20261209/Main.swf.444331fe`.
+  - Bản file vá trước khi sửa: `_backups/devil-fruit-vi-20261209/zh_CN$Globalization_properties.before-loai.as`.
+- Kiểm trong game (tportal1, thư "Thử loại trái"). Ba trái có chuỗi [Loại] dài nhất đều nằm gọn trong tooltip:
+  - 83092 Tuyết Quái·Tên Lửa: "Giảm ST,Nộ đầu"
+  - 83225 Lá Chắn·Chim Ưng: "Giảm ST,S.thương"
+  - 83093 Tuyết Quái·Lốc Xoáy: "Giảm ST,Miễn dịch"
+
+  Đã thoát game; thư chưa nhận.
