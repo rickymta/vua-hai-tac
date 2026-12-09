@@ -23,7 +23,7 @@ echo "class=" . (class_exists("VhtAdmin") ? 1 : 0) . "\n";
 
 val() { printf '%s\n' "$out" | sed -n "s/^$1=//p"; }
 
-assert_eq "addHero,addSecondary,addStars,grant,reset,sendItems,setLevel" "$(val private)" "vhtadmin có đủ 7 hàm private" || FAIL=1
+assert_eq "addHero,addSecondary,addStars,grant,openBagGrids,reset,sendItems,setLevel" "$(val private)" "vhtadmin có đủ 8 hàm private" || FAIL=1
 assert_eq 0 "$(val public)" "vhtadmin không có trong ARR_PUBLIC_METHOD" || FAIL=1
 assert_eq 0 "$(val exclude_login)" "vhtadmin không có trong ARR_EXCLUDE_LOGIN_METHOD" || FAIL=1
 assert_eq 0 "$(val exclude_connect)" "vhtadmin không có trong ARR_EXCLUDE_CONNECT_METHOD" || FAIL=1

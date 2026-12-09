@@ -952,5 +952,23 @@ class VhtAdmin
         }
         return 'ok';
     }
+
+    /**
+     * Mở miễn phí ô túi đồ và ô kho tới $userTotal / $depotTotal ô (tối đa BagConfig::USER_BAG_GRID_NUM /
+     * DEPOT_BAG_GRID_NUM), qua Bag::openGridsTo của chính module bag: dùng túi trong phiên (người chơi đang online)
+     * hoặc đọc t_bag, ghi bằng Bag::update() (CData qua dataproxy) và cập nhật phiên. Không bao giờ đóng bớt ô.
+     * Client đang mở thấy số ô mới sau khi tải lại trang (bagInfo lúc đăng nhập). Xem docs/bag-20-pages.
+     */
+    public function openBagGrids($uid, $userTotal, $depotTotal)
+    {
+        $this->guard($uid);
+        if (!is_int($userTotal) || !is_int($depotTotal) || $userTotal < 0 || $depotTotal < 0) {
+            Logger::warning('vhtadmin.openBagGrids: invalid totals %s %s', var_export($userTotal, true), var_export($depotTotal, true));
+            throw new Exception('fake');
+        }
+        $r = BagManager::getInstance()->getBag()->openGridsTo($userTotal, $depotTotal);
+        Logger::info('vhtadmin.openBagGrids: uid %d user %d depot %d', $uid, $r['user'], $r['depot']);
+        return 'ok';
+    }
 }
 /* vim: set ts=4 sw=4 sts=4 tw=100 et: */

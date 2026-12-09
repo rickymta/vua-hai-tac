@@ -1,0 +1,72 @@
+# Túi đồ và kho: 20 trang
+
+Yêu cầu: mở rộng túi đồ và kho tới 20 trang, rồi mở hết số ô đó cho nhân vật của người dùng (uid 25600 "Duyên").
+
+## Trước khi sửa
+| | Ô mỗi trang | Server tối đa | Ô mặc định | Client hiện được |
+|---|---|---|---|---|
+| Túi đồ (`BagPanel`) | 30 (6×5) | 360 | 300 | 10 trang = 300 ô (hai hàng nút 1–5 và 6–10) |
+| Kho (`DepotBagPanel`) | **42 (6×7)** | 360 | 300 | 5 trang = 210 ô |
+
+Kho có trang 42 ô chứ không phải 30, nên 20 trang kho là 840 ô. Trước khi sửa, kho của uid 25600 có 223 món đồ,
+nên 13 món nằm ở ô 211–223 không xem được trong game.
+
+## Server (`source/home/pirate/rpcfw`, đã chép vào vht-logic)
+- `conf/Bag.cfg.php`: `USER_BAG_GRID_NUM` 360 → **600**, `DEPOT_BAG_GRID_NUM` 360 → **840**. Ô mặc định vẫn là 300 (`BAG_UNLOCK_GID_START`).
+  Đây là file .php nên có hiệu lực ngay, không cần nạp lại php-fpm.
+  Mã ô túi 1–600, kho 3000001–3000840, không chồng lên túi tạm (1000001) hay túi nhiệm vụ (2000001).
+  Các chỗ dùng hai hằng này đều tự theo giá trị mới:
+  `bagInfo` (gửi `user_bag_grid_num` / `depot_bag_grid_num` cho client), `openGrid*` (kiểm trần), `__addItem`
+  (thêm đồ, chuyển túi↔kho), `__arrange` (sắp xếp, chỉ duyệt ô đã mở).
+  Thành tựu `BAG_GRID_NUM` (214) chỉ so số ô với ngưỡng.
+  `ItemStore::getItems` tự chia lô 100, nên nạp 1440 ô không vướng giới hạn `IN` của CData.
+- `module/bag/Bag.class.php`: thêm `Bag::openGridsTo($user_total, $depot_total)`. Hàm mở miễn phí ô túi và ô kho tới số cho trước
+  (không vượt trần), ghi bằng `update()` (CData qua dataproxy) và cập nhật phiên.
+  Hàm không nằm trong `ARR_PUBLIC_METHOD`, nên client không gọi được.
+- `admin/rpcfw/module/vhtadmin/VhtAdmin.class.php`: thêm `vhtadmin.openBagGrids(uid, userTotal, depotTotal)`. Hàm này gọi `openGridsTo` trong
+  luồng của người chơi qua cổng private của lcserver: người chơi đang online thì dùng túi trong phiên, offline thì đọc `t_bag`.
+  `admin/tools/patch-rpcfw.sh` khai báo thêm hàm này là private; `admin/tests/http/vhtadmin_private_test.sh` kiểm đủ 8 hàm.
+
+Mở ô cho một nhân vật (trong vht-logic, user pirate):
+```php
+require '/home/pirate/admin/lib/Rpcfw.php'; require '/home/pirate/admin/lib/GameWrite.php';
+GameWrite::callAdmin($uid, 'openBagGrids', array(600, 840));   // bất đồng bộ; xem rpc.log "vhtadmin.openBagGrids"
+```
+Đã chạy cho 25600, 25601 và 25602 (2026-12-09). Cả ba có 600 ô túi và 840 ô kho trong `t_bag_0`.
+25600 lúc đó đang online, nên gọi qua lcserver chứ không ghi SQL. Client đang mở chỉ thấy số ô mới sau khi tải lại trang (F5),
+vì `bagInfo` chỉ gửi lúc đăng nhập.
+
+## Client (`ruffle/patches/game/modules/bag/`, build vào `rf/Main.swf`)
+Mỗi cửa sổ giữ 5 nút trang. Nhãn của 5 nút đổi theo nhóm trang: 1–5, 6–10, 11–15, 16–20.
+Hai mũi tên ◀ ▶ ở hai đầu hàng nút chuyển sang trang đầu của nhóm trước hoặc sau.
+Mũi tên mờ khi đang ở nhóm đầu hoặc nhóm cuối, và ẩn khi chỉ có một nhóm (ví dụ túi tạm ít đồ).
+Số trang hiện ra = ô đã mở + 1, nên trang kế tiếp có ô khoá để mua thêm. Số trang tối đa = `maxGrids` ÷ số ô mỗi trang (20).
+
+Khi đang kéo một món đồ, rê chuột vào mũi tên cũng chuyển nhóm, mỗi lần một nhóm, cách nhau tối thiểu 0,6 s.
+Cách này giống cách rê qua nút trang đã có sẵn trong game, nhờ đó kéo được đồ từ trang 1 sang trang 20 trong cùng cửa sổ.
+
+| Lớp | Sửa gì |
+|---|---|
+| `ui/BagPanel.as` | Bỏ hàng nút 6–10 cũ (`bagListNow` giữ mảng rỗng). Nút trang rộng 52 px, cách nhau 53 px, đặt từ x=26. Mũi tên trái ở x=0, phải ở x=294. Thêm `pageGroup`, `setPageGroup()`, `PAGE_BUTTONS`. Mũi tên được kích hoạt khi kéo đồ qua (trong `dragHandler` OVER). |
+| `mediator/BagMediator.as` | Trang được chọn là chỉ số 0..19; nút được chọn là `index % 5` trong nhóm `index / 5`. `showBagPageButton` giới hạn số trang theo `maxGrids` và bật/tắt mũi tên. (Giữ bản vá cũ `freshCurrentGold(Number)`.) |
+| `ui/DepotBagPanel.as` | Tương tự (nút từ x=28, mũi tên ở x=2 và x=297). Lớp này giờ implements `IDropable` để nhận rê qua mũi tên khi kéo đồ. Thả đồ ra nền cửa sổ kho thì huỷ kéo, giống túi đồ. |
+| `mediator/DepotMediator.as` | Như `BagMediator` cho trang 42 ô; tối đa 840 ÷ 42 = 20 trang. |
+
+Build: `sh ruffle/build_main.sh` → `ruffle/patched/rf/Main.swf`, md5 `0468164f2d6b3ba61b772de256ce6180`, đã chép vào
+`vht-web:/home/pirate/www/T9NuoYa/rf/Main.swf`, md5 trùng khớp. Bản trước: `_backups/bag-20-pages-20261209/Main.swf.before`.
+
+## Kiểm chứng (Chrome, trình duyệt tích hợp, tportal1 uid 25601)
+- Túi hiện "111/600". Mũi tên phải đưa qua Trang 6–10, 11–15, 16–20; các ô trống, không khoá. Bố cục nằm gọn trong cửa sổ.
+- Kéo một món đồ ở Trang 1, rê qua mũi tên phải rồi thả vào Trang 6. Tiếp tục kéo nó sang Trang 11 (ô 330), rồi sang Trang 19.
+  DB: `t_bag_0` uid 25601 gid 541 = món đồ đó, ô 1 trống.
+- Nút "Chỉnh lý" (sắp xếp): đồ dồn về ô 1..116, vẫn đủ 600 ô.
+- Kho: xem mục "Chưa kiểm chứng" bên dưới nếu chưa có kết quả.
+
+## Ghi chú, việc còn lại
+- Giá mở ô bằng vàng hiện trên client không khớp server. Lỗi này có từ trước: client tính theo `Environment.OPENGRID`=12 /
+  `DEPOTOPENGRID`=6, server tính theo `BAG_UNLOCK_GID_START`=300. Server thu ít hơn số client hiện.
+  Nhân vật đã mở đủ 600/840 ô thì không bị ảnh hưởng.
+- Cửa sổ tặng đồ (`DonateItemBagWin`) vẫn chỉ có 5 trang túi (150 ô đầu); chưa sửa.
+- Nhân vật mới vẫn bắt đầu với 300 ô túi và 300 ô kho; mua thêm bằng vàng/vật phẩm tới 600/840.
+- Trình duyệt tích hợp dùng chung hồ sơ (cookie portal) giữa các session. Khi thử, vào game bằng
+  `http://localhost/T9NuoYa/T9NuoYa_ruffle.html?sid=<id tài khoản>` để khỏi phải đổi tài khoản đăng nhập portal.

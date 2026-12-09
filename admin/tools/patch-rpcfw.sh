@@ -63,7 +63,7 @@ fi
 
 f=$R/conf/Framework.cfg.php
 E=$(eol "$f")
-PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true, 'grant' => true),"
+PRIV="'vhtadmin' => array('addSecondary' => true, 'addStars' => true, 'addHero' => true, 'reset' => true, 'setLevel' => true, 'sendItems' => true, 'grant' => true, 'openBagGrids' => true),"
 if ! grep -q "'vhtadmin'" "$f"; then
   [ "$(grep -c "^	static \\\$ARR_PRIVATE_METHOD = array ($E\$" "$f")" = 1 ] || die "không tìm thấy đúng một dòng ARR_PRIVATE_METHOD trong $f"
   TMP=$f.vhttmp.$$
