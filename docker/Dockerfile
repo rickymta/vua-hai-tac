@@ -73,7 +73,7 @@ RUN chmod 755 /usr/local/bin/patch-for-docker.sh /usr/local/bin/patch-for-split.
 FROM base AS split
 ARG VHT_NET=172.30.0
 RUN VHT_NET=$VHT_NET /usr/local/bin/patch-for-split.sh
-# Danh mục vật phẩm/tướng của admin (sinh từ XML của trang cũ; không commit vào git).
+# Danh mục vật phẩm/tướng của admin: tên từ xmls.txt của client (đã chép ở trên), id từ btstore; không commit vào git.
 RUN python /home/pirate/admin/tools/build_catalog.py && chown -R 500:500 /home/pirate/admin/data
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/vht-service.sh"]

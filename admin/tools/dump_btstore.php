@@ -1,6 +1,6 @@
 <?php
 // Xuất JSON gọn từ btstore (PHP-serialize) cho build_catalog.py: kiểu vật phẩm + khoá use_info liên quan
-// và danh sách khoá của PET / MOUNTS_RIDING / HORSE_DECORATION_ITEM / TITLE. Chỉ đọc.
+// và danh sách khoá của PET / MOUNTS_RIDING / HORSE_DECORATION_ITEM / TITLE / CREATURES. Chỉ đọc.
 $dir = getenv('VHT_BTSTORE');
 if ($dir === false || $dir === '') {
     $dir = '/home/pirate/rpcfw/data/btstore';
@@ -41,4 +41,5 @@ echo json_encode(array(
     'ride' => array_keys(dump_load($dir, 'MOUNTS_RIDING')),
     'deco' => array_keys(dump_load($dir, 'HORSE_DECORATION_ITEM')),
     'title' => array_keys(dump_load($dir, 'TITLE')),
+    'creatures' => array_keys(dump_load($dir, 'CREATURES')),
 )), "\n";

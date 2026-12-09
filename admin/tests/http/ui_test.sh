@@ -53,7 +53,7 @@ done
 for pat in 'kind=categories' 'grant_ride' 'Cấp thẳng' 'kind=grant' grant_title; do
   if grep -qF "$pat" "$PUB/app.js"; then echo "PASS app.js có $pat"; else echo "FAIL app.js thiếu $pat"; FAIL=1; fi
 done
-case "$INDEX" in *'app.js?v=20261207c'*) echo "PASS index.html có app.js?v=20261207c";; *) echo "FAIL index.html thiếu app.js?v=20261207c"; FAIL=1;; esac
+case "$INDEX" in *'app.js?v=20261209a'*) echo "PASS index.html có app.js?v=20261209a";; *) echo "FAIL index.html thiếu app.js?v=20261209a"; FAIL=1;; esac
 # trang "Hoạt động" (file riêng activities.js, nối qua window.VHT)
 case "$INDEX" in *'activities.js?v=20261207d'*) echo "PASS index.html có activities.js?v=20261207d";; *) echo "FAIL index.html thiếu activities.js?v=20261207d"; FAIL=1;; esac
 for pat in "'#/activities'" 'window.VHT = ' 'window.VHT_ACTIVITIES'; do

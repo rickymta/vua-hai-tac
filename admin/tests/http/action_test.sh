@@ -97,5 +97,19 @@ http GET '/api/catalog.php?kind=grant&type=ride' >/dev/null
 assert_eq 200 "$HTTP_STATUS" "catalog grant ride" || FAIL=1
 http GET '/api/catalog.php?kind=grant&type=xyz' >/dev/null
 assert_eq 422 "$HTTP_STATUS" "catalog grant type sai" || FAIL=1
+# Tên theo client (xmls.txt), tìm không dấu và theo id. json_encode của PHP 5.5 thoát Unicode thành \uXXXX.
+has() { printf '%s' "$1" | grep -qF -- "$2"; }
+U="$(printf '\134')u" # tiền tố thoát Unicode của json_encode
+call GET '/api/catalog.php?kind=heroes&q=hoa%20tieu'; body="$BODY"
+assert_eq 200 "$HTTP_STATUS" "catalog tìm tướng không dấu" || FAIL=1
+if has "$body" "\"htid\":11006,\"name\":\"Hoa ti${U}00eau\""; then echo "PASS Hoa tiêu (11006)"; else echo "FAIL thiếu Hoa tiêu: $body"; FAIL=1; fi
+call GET '/api/catalog.php?kind=items&q=T%E1%BA%A5t%20Noel'; body="$BODY"
+if has "$body" "{\"id\":50010,\"name\":\"T${U}1ea5t Noel\""; then echo "PASS Tất Noel (50010)"; else echo "FAIL thiếu Tất Noel: $body"; FAIL=1; fi
+call GET '/api/catalog.php?kind=items&q=70670'; body="$BODY"
+if has "$body" '"id":70670' && has "$body" "\"note\":\"kh${U}00f4ng c${U}00f3 ${U}1edf client\""; then echo "PASS mục không có ở client có note"; else echo "FAIL note: $body"; FAIL=1; fi
+call GET '/api/catalog.php?kind=grant&type=ride&q=richie'; body="$BODY"
+if has "$body" "\"id\":1,\"name\":\"S${U}01b0 t${U}1eed Richie\""; then echo "PASS thú cưỡi Sư tử Richie"; else echo "FAIL ride: $body"; FAIL=1; fi
+call GET '/api/catalog.php?kind=meta'; body="$BODY"
+if has "$body" '"client_md5":"' && has "$body" '"stale":false'; then echo "PASS catalog meta"; else echo "FAIL meta: $body"; FAIL=1; fi
 
 exit $FAIL

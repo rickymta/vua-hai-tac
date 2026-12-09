@@ -258,6 +258,11 @@
     });
   }
 
+  // Mục máy chủ có mà dữ liệu client (xmls.txt) không có: API gắn note "không có ở client".
+  function noteBadge(r) {
+    return r.note ? h('span', { class: 'badge bg-warning-lt ms-1', text: r.note }) : null;
+  }
+
   // Ô tìm danh mục (items/heroes), chờ 250 ms sau phím cuối. onPick(row) khi chọn.
   // kind 'items': thêm hàng nút nhóm phía trên; chọn nhóm thì lọc theo nhóm (ô tìm rỗng hiện 30 mục đầu của nhóm).
   function catalogPicker(kind, placeholder, onPick) {
@@ -280,7 +285,7 @@
             list.hidden = true;
             onPick({ id: id, name: r.name });
           }
-        } }, [r.name + ' ', h('span', { class: 'text-secondary', text: '(' + id + ')' })]));
+        } }, [r.name + ' ', h('span', { class: 'text-secondary', text: '(' + id + ')' }), noteBadge(r)]));
       });
       list.hidden = false;
     }
@@ -1019,6 +1024,7 @@
         var lock = owned && !isPet;
         var kids = [r.name + ' ', h('span', { class: 'text-secondary', text: '(' + r.id + ')' })];
         if (owned) { kids.push(' ', h('span', { class: 'badge bg-secondary-lt', text: 'đã có' })); }
+        if (r.note) { kids.push(noteBadge(r)); }
         list.appendChild(h('a', { class: 'list-group-item list-group-item-action' + (lock ? ' disabled' : ''), href: '#', 'aria-disabled': lock ? 'true' : 'false', on: {
           click: function (e) {
             e.preventDefault();

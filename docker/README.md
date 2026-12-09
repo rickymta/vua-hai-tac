@@ -107,6 +107,13 @@ Tạo tài khoản đăng nhập (mật khẩu nhập tại chỗ, lưu bcrypt; 
 docker exec -it -u pirate vht-logic /home/pirate/programs/php/bin/php -c /home/pirate/programs/php/lib/php.ini /home/pirate/admin/bin/admin-user.php add <tên>
 ```
 
+**Danh mục tên** (vật phẩm, tướng, thú cưỡi, trang trí thú cưỡi, pet chính/phụ, danh hiệu) do `admin/tools/build_catalog.py` sinh vào `admin/data/*.json`.
+Tên lấy từ `xmls.txt` của client trong `vht-logic` (`/home/pirate/www/T9NuoYa/assets/xmls/xmls.txt`; các file `itemconfig.xml`, `heroes.xml`, `pet.xml`, `mountsRiding.xml`, `HorseDecorationItem.xml`, `title.xml`), tức là đúng tên người chơi thấy.
+btstore chỉ dùng để lấy id hợp lệ. Mục máy chủ có mà client không có vẫn được giữ và hiện nhãn "không có ở client".
+Ô tìm khớp cả khi gõ không dấu và khi gõ id. Danh mục được sinh lúc build image và khi chạy `admin/tools/sync.sh`.
+Khi `xmls.txt` hoặc btstore trong `vht-logic` đổi, lần gọi API kế tiếp sẽ tự sinh lại danh mục ở nền (so với `admin/data/meta.json`, xem `/api/catalog.php?kind=meta`), không cần build lại.
+Vì vậy khi sửa `xmls.txt`, hãy chép bản mới vào cả `vht-web` lẫn `vht-logic`.
+
 **Ba đường ghi dữ liệu game** (không bao giờ ghi thẳng MySQL game):
 1. `user.modifyUserByOther` qua `ServerProxy::asyncExecuteRequest`, chạy trong luồng lcserver của chính người chơi: bạc, vàng, kinh nghiệm, uy danh, VIP.
 2. Thư kèm vật phẩm: `ItemManager::addItem` + `MailLogic::sendSysItemMail` chạy ngay trong tiến trình PHP của admin (tối đa 5 vật phẩm/thư, 50 vật phẩm/lần gửi; bảng `t_mail_0..9`, `t_item_0..9` chia shard theo uid).
