@@ -76,3 +76,7 @@ khung trình duyệt tích hợp bị ẩn nên game mất kết nối ("Kết n
 
 SWITCH sau khi sửa (container và `source/`): md5 `79c279111b5a1dd90b81ba926bff72f0` (gồm cả sửa công tắc 52/62 của
 session khác); bản trước ở `_backups/elvessystem-20261210/SWITCH.before`. php-fpm đã nạp lại một lần với bản này.
+
+Cẩm nang hải tặc (`valuablebook.xml` trong xmls.txt) đã được session khác sắp theo SWITCH: mốc 63 ghi Lv.70, nhiệm vụ
+33001. Nếu đổi công tắc 63 lần nữa thì sửa ORDER/EDITS trong `docs/valuable-book/fix_valuablebook.py` rồi chạy lại trên
+bản xmls.txt mới nhất.
