@@ -71,3 +71,29 @@ else if ($cmd == 'stash')
 	$p = new Pet();
 	var_dump($p->putInWarehouse(intval($argv[3])));
 }
+else if ($cmd == 'boost')
+{
+	// Test only: level the pet up to the user's level and give it growth value.
+	$pid = intval($argv[3]);
+	MyPet::getInstance()->resetExpLv($pid, 2000000000, Util::getTime());
+	MyPet::getInstance()->addGrowUpExp($pid, intval($argv[4]));
+	MyPet::getInstance()->save();
+	$pi = MyPet::getInstance()->getUserPetInfo();
+	$p = $pi['va_pet_info'][$pid];
+	echo "pet $pid tid={$p['tid']} lv={$p['lv']} grow_up_lv={$p['grow_up_lv']} grow_up_exp={$p['grow_up_exp']} know_points={$p['know_points']}\n";
+}
+else if ($cmd == 'evolve')
+{
+	// pet.evolution until it refuses (or max times), like pressing the client button.
+	$pid = intval($argv[3]);
+	$max = isset($argv[4]) ? intval($argv[4]) : 100;
+	$p = new Pet();
+	for ($n = 0; $n < $max; ++$n) {
+		$pi = MyPet::getInstance()->getUserPetInfo();
+		$x = $pi['va_pet_info'][$pid];
+		$top = MyPet::__getPetQualificationTop('pow', $x['grow_up_lv'], $x['tid']);
+		echo "tid={$x['tid']} lv={$x['lv']} grow_up_lv={$x['grow_up_lv']} grow_up_exp={$x['grow_up_exp']} know_points={$x['know_points']} pow_top=$top\n";
+		try { $r = $p->evolution($pid); } catch (Exception $e) { echo "evolution refused: " . $e->getMessage() . "\n"; break; }
+		echo "  evolution -> $r\n";
+	}
+}

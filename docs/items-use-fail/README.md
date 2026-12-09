@@ -78,6 +78,31 @@ Log không có lần gọi `pet.evolution` nào, tức client tự chặn. Đây
 Muốn cho tiến hoá thì phải tạo template pet mới (server `PET`, `PET_EVOLUTION`, ánh xạ kỹ năng; client `pet.xml`,
 `pet_growup.xml`), tức thêm nội dung mới chứ không phải sửa lỗi.
 
+### Đã thêm chuỗi tiến hoá (2026-12-10, theo yêu cầu người dùng)
+
+Mỗi pet 200000–200008 có thêm 60 bậc tiến hoá, mô phỏng chuỗi dài nhất của dữ liệu gốc
+(pet 82 Cerberus·Ngục Tối → 108201 … 108260):
+
+- id bậc s (1–60) của pet 2000k(k) = `210000 + k×100 + s`. Ví dụ Inuarashi 200006 → 210601 … 210660,
+  King Bam 200007 → 210701 … 210760, Nekomamushi 200008 → 210801 … 210860. Bậc 0 là chính pet gốc.
+- Bậc s cần điểm trưởng thành và cấp pet như bậc s của chuỗi pet 82: 1.600 / cấp 50 → 40.300 / cấp 195
+  (tổng 1.257.000). Bảng đầy đủ: `pet_evolution_plan.json`.
+- Mỗi lần tiến hoá: `grow_up_lv` +1 nên trần tư chất tăng 260 × hệ số (Inuarashi: +286 mỗi chỉ số,
+  22.000 → 39.160 ở bậc 60); lĩnh ngộ ban đầu tăng theo chuỗi pet 82 (200 → 243, server cộng phần chênh
+  vào điểm lĩnh ngộ còn lại). Tên, hình, kỹ năng, số ô kỹ năng, phẩm chất giữ như pet gốc.
+- Server: `add_pet_evolution.php` thêm 540 template vào btstore `PET` và 549 dòng vào `PET_EVOLUTION`
+  (bậc cuối có dòng với `after_evolution_id` 0). PET `5978a9b7…` → `b9053ed3…`,
+  PET_EVOLUTION `b8de08e7…` → `9f05ef9c…`; chép về `source/`; nạp lại php-fpm lúc 22:11 UTC.
+  Chỉ vht-logic chạy PHP nên chỉ sửa ở đó (các container khác mang bản btstore cũ, không dùng tới).
+- Client: `add_pet_evolution_client.py <plan.json> <vào> <ra>` sửa `pet.xml` (maxId của pet gốc = bậc cuối,
+  thêm 540 `<pet>` sao chép từ pet gốc với id/petUpID/maxId/base_comprehend mới) và `pet_growup.xml`
+  (549 dòng). xmls.txt `126e72c3…` → `dedb50c5a84119b89700561f541a9664` ở repo, vht-web, vht-logic.
+- Cả hai script chạy lại được và cho cùng kết quả. Bản gốc: `_backups/pet-evolution-20261210/`.
+
+Lưu ý: dữ liệu gốc vốn lệch giữa client và server (ví dụ bậc 108259 client ghi cần 79.400, server 40.300;
+pet gốc 2000xx client ghi 20 ô kỹ năng, kỹ năng lv 30, server `skill_limit` 12, `limit_lv` 13). Chuỗi mới
+dùng một bảng cho cả hai bên; các chỗ lệch có sẵn không sửa.
+
 Phát hiện phụ: Onimaru Vệ Hồ (72, 120001–120060) có trong `pet.xml` của client nhưng server `PET` không có.
 
 ## Lưu ý
