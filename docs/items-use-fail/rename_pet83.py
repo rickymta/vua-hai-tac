@@ -1,11 +1,12 @@
 """Rename pet 83 and its evolution chain 108301-108360 to "Ong Hồng Đào" in the client's xmls.txt, and give them the
 description of the server's own data (PET detail, translated) instead of the panda one of "Pet dự bị 60".
 
-  pet.xml         name, description, petHome ("Đến từ đảo Greenbit") and icon (taohongfeng.png, the server's img_1)
-                  of 83 and 108301-108360.
+  pet.xml         name, description, petHome ("Đến từ đảo Greenbit"), icon (taohongfeng.png, the server's img_1)
+                  and action_tempID (246) of 83 and 108301-108360.
   itemconfig.xml  egg 110083: name, "Pet dự bị60" and the panda sentence in its info, itemSmall.
 The icon needs bitmaps/petIcon/taohongfeng.png: a copy of bitmaps/itemSmall/taohongfeng.png (as onimaru.png is).
-action_tempID (the pet's body model, 5003 = the panda) stays: the client has no model of the server's act_id 246.
+action_tempID (the pet's body model, tz/body/body%04d_*.tz.txt) 5003 (the panda) -> 246, the server's act_id: the client
+has body0246, the bee (client action_tempID = server act_id for 2865 pets; Cerberus uses 245 on both sides).
 The server side (PET t_name/name/detail, "桃红蜂") is rename_pet83.php. Re-runnable.
 Usage: py -3 -I rename_pet83.py <xmls.txt in> <xmls.txt out>
 """
@@ -20,6 +21,7 @@ NAME = 'Ong Hồng Đào'
 # Server PET detail: 生活在格林比特的特殊蜂，外形像是蚂蚁却会飞行。同时也是咚塔塔王国的人的交通工具之一。
 DESC = ('Loài ong đặc biệt sống ở Greenbit, trông giống kiến nhưng biết bay. '
         'Cũng là một trong những phương tiện đi lại của người dân vương quốc Tontatta.')
+ACT = '246'
 ICON = 'taohongfeng.png'
 HOME = 'Đến từ đảo Greenbit'
 PANDA = 'Gấu trúc đến từ Phương Đông, tên Panda, thích ăn cà tím'
@@ -36,8 +38,10 @@ def edit_pet(xml, log):
         assert k == 1, (i, k)
         xml, k = re.subn(r'(<pet id="%d" [^>]*?\sicon=")[^"]*"' % i, lambda m: m.group(1) + ICON + '"', xml)
         assert k == 1, (i, k)
+        xml, k = re.subn(r'(<pet id="%d" [^>]*?\saction_tempID=")[^"]*"' % i, lambda m: m.group(1) + ACT + '"', xml)
+        assert k == 1, (i, k)
         n += k
-    log.append('pet.xml: %d names, descriptions, petHome, icon' % n)
+    log.append('pet.xml: %d names, descriptions, petHome, icon, action_tempID' % n)
     return xml
 
 

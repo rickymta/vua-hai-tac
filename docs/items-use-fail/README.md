@@ -203,8 +203,15 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
   `itemSmall` của trứng 110083 → `itemSmall/taohongfeng.png`. Client chỉ có ảnh này ở `bitmaps/itemSmall/`; đã chép thành
   `bitmaps/petIcon/taohongfeng.png` (48×48, như `onimaru.png`) ở repo `assets/`, vht-web, vht-logic.
   xmls.txt `bc294361…` → `42ab4fb4558a0f6f1d30e166ebedf0a2`. Bản trước: `_backups/pet83-icon-20261210/`.
-- Chưa đổi: hình thân pet khi đi theo/trong khung pet (`action_tempID` 5003 = gấu trúc): client không có mô hình
-  `act_id` 246 của server (không có `tz/body/body246_*`); ảnh lớn của trứng (`itemBig/10006.jpg`).
+- Mô hình thân pet (theo yêu cầu): `action_tempID` 5003 (gấu trúc) → 246 cho 61 pet (cùng `rename_pet83.py`).
+  Client tải thân pet từ `tz/body/body%04d_{0,1}.tz.txt` (`UrlManager.getBodyUrl`, id đệm 4 chữ số), và đã có sẵn
+  `body0246_0/1/4` (con ong hồng). 246 là `act_id` của server; 2865 pet có `action_tempID` client = `act_id` server,
+  Cerberus dùng 245 ở cả hai bên. xmls.txt `42ab4fb4…` → `99b2aef42a0be9f8b5922362536cea85`.
+  Bản trước: `_backups/pet83-body-20261210/`.
+  Đã xem trong game (tportal2, nở pet 83 bằng `pet_egg_test.php hatch 83`): ở Đảo Trân Thú và trong khung
+  "Thông tin pet" đều là con ong hồng tên "Ong Hồng Đào". Lần vào đầu có một thông báo "Kết nối bị ngắt" khi mở
+  Đảo Trân Thú; log server không có lỗi nào của 25602, tải lại thì không lặp lại.
+- Chưa đổi: ảnh lớn của trứng (`itemBig/10006.jpg`; client không có bản lớn của ảnh ong).
 
 ## Lưu ý
 
