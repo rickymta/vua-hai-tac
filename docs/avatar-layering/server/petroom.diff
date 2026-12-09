@@ -1,0 +1,237 @@
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/city/City.class.php source/home/pirate/rpcfw/module/city/City.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/city/City.class.php	2026-12-10 05:32:22.000000000 +0700
++++ source/home/pirate/rpcfw/module/city/City.class.php	2026-12-10 05:55:40.079935600 +0700
+@@ -152,7 +152,10 @@
+ 				Logger::fatal ( "invalid pet id:%d", $petId );
+ 				throw new Exception ( "fake" );
+ 			}
+-			$petTid = intval ( $petInfo ['tid'] );
++			// VHT: theo hình tượng đã chọn ở phòng pet (PetRoom)
++			$townPet = PetFollow::mainPetTownInfo ( $petInfo, $uid );
++			$petTid = $townPet ['tid'];
++			$petName = $townPet ['name'];
+ 			$arr ['petInfo'] = array ('pid' => $petId, 'name' => $petName, 'tid' => $petTid );
+ 		}
+ 		
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/copet/CoPet.class.php source/home/pirate/rpcfw/module/copet/CoPet.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/copet/CoPet.class.php	2026-12-10 05:32:22.000000000 +0700
++++ source/home/pirate/rpcfw/module/copet/CoPet.class.php	2026-12-10 05:56:07.003638800 +0700
+@@ -15,6 +15,8 @@
+ 		{
+ 			$f = PetFollow::get();
+ 			$ret['is_show_copet'] = $f['is_show_copet'];
++			// VHT: hình tượng chọn ở phòng pet (PetDeputyData.cur_show_copet)
++			$ret['cur_show_copet'] = PetRoom::getShowTid(true);
+ 		}
+ 		Logger::debug('CoPet::getUserPetInfo End.');
+ 		return $ret;
+@@ -289,6 +291,14 @@
+ 	public function getUserPetCollectionInfo()
+ 	{
+ 		// return array('ids' => array(1,4,12,3,5,7,6,2,8,9,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,46), 'prized' => array(1=>1201,2=>true));
++		// VHT: bộ sưu tập pet phụ ở phòng pet (PetRoom)
++		return PetRoom::getCollection(true);
++	}
++
++	/** VHT: chọn hình tượng pet phụ trong thành phố (tid trong bộ sưu tập, 0 = bỏ chọn). */
++	public function setShowCoPetID($tid)
++	{
++		return PetRoom::setShow(true, $tid);
+ 	}
+ 	
+ 	public function getPrize($prize_id)
+@@ -297,6 +307,8 @@
+ 		// $ret['ids'] = array(1,4,12,3,5,7,6);
+ 		// $ret['bag'] = array();
+ 		// return $ret;
++		// VHT: thưởng sưu tầm chưa làm; 'err' để client bỏ qua thay vì lỗi khi đọc data.bag.
++		return 'err';
+ 	}
+ 
+ 	public function upTalentSkill($petID)
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/copet/ICoPet.class.php source/home/pirate/rpcfw/module/copet/ICoPet.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/copet/ICoPet.class.php	2026-12-10 05:32:22.000000000 +0700
++++ source/home/pirate/rpcfw/module/copet/ICoPet.class.php	2026-12-10 05:56:07.003638800 +0700
+@@ -236,7 +236,8 @@
+ 	function advanceTransfer($curPet, $objPet);
+ 	// VHT: pet phụ đi theo trong thành phố
+ 	function setFollow($isFollow);
+-	// setShowCoPetID
++	// VHT: hình tượng pet phụ (phòng pet)
++	function setShowCoPetID($tid);
+ }
+ 
+ /* vim: set ts=4 sw=4 sts=4 tw=100 noet: */
+\ No newline at end of file
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/IPet.class.php source/home/pirate/rpcfw/module/pet/IPet.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/IPet.class.php	2017-10-13 18:26:31.000000000 +0700
++++ source/home/pirate/rpcfw/module/pet/IPet.class.php	2026-12-10 05:56:07.003638800 +0700
+@@ -336,6 +336,8 @@
+ 	
+ 	function advanceTransfer($curPet, $objPet);
+ 	
++	// VHT: hình tượng pet chính (phòng pet)
++	function setShowPetID($tid);
+ }
+ 
+ /* vim: set ts=4 sw=4 sts=4 tw=100 noet: */
+\ No newline at end of file
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/Pet.class.php source/home/pirate/rpcfw/module/pet/Pet.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/Pet.class.php	2026-12-10 05:32:22.000000000 +0700
++++ source/home/pirate/rpcfw/module/pet/Pet.class.php	2026-12-10 05:56:07.002627600 +0700
+@@ -35,6 +35,8 @@
+ 		{
+ 			$f = PetFollow::get();
+ 			$ret['is_show_pet'] = $f['is_show_pet'];
++			// VHT: hình tượng chọn ở phòng pet (PetGroupData.cur_show_pet)
++			$ret['cur_show_pet'] = PetRoom::getShowTid(false);
+ 		}
+ 		Logger::debug('Pet::getUserPetInfo End.');
+ 		return $ret;
+@@ -440,6 +442,14 @@
+ 	public function getUserPetCollectionInfo()
+ 	{
+ 		// return array('ids' => array(1,4,12,3,5,7,6), 'prized');
++		// VHT: bộ sưu tập ở phòng pet (PetRoom)
++		return PetRoom::getCollection(false);
++	}
++
++	/** VHT: chọn hình tượng pet chính trong thành phố (tid trong bộ sưu tập, 0 = bỏ chọn). */
++	public function setShowPetID($tid)
++	{
++		return PetRoom::setShow(false, $tid);
+ 	}
+ 	
+ 	public function getPrize($prize_id)
+@@ -448,6 +458,8 @@
+ 		// $ret['ids'] = array(1,4,12,3,5,7,6);
+ 		// $ret['bag'] = array();
+ 		// return $ret;
++		// VHT: thưởng sưu tầm chưa làm; 'err' để client bỏ qua thay vì lỗi khi đọc data.bag.
++		return 'err';
+ 	}
+ 	
+ 	public function upTalentSkill($petID)
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/PetFollow.class.php source/home/pirate/rpcfw/module/pet/PetFollow.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/PetFollow.class.php	2026-12-10 05:36:52.000000000 +0700
++++ source/home/pirate/rpcfw/module/pet/PetFollow.class.php	2026-12-10 05:55:40.077936500 +0700
+@@ -87,7 +87,7 @@
+ 		}
+ 		if ($isFollow)
+ 		{
+-			RPCContext::getInstance()->addPet(intval($pet['id']), intval($pet['tid']), $pet['name']);
++			self::addMainPet($pet);
+ 		}
+ 		else
+ 		{
+@@ -135,7 +135,8 @@
+ 			{
+ 				return;
+ 			}
+-			RPCContext::getInstance()->addPet(self::COPET_PID_OFFSET + intval($pet['id']), intval($pet['tid']), $pet['name']);
++			$tid = PetRoom::townTid(true, $pet['tid']);
++			RPCContext::getInstance()->addPet(self::COPET_PID_OFFSET + intval($pet['id']), $tid, self::petName($tid));
+ 		}
+ 		catch (Exception $e)
+ 		{
+@@ -161,8 +162,56 @@
+ 		}
+ 		if ($newID > 0 && !empty($newTID) && self::isShowCoPet())
+ 		{
+-			RPCContext::getInstance()->addPet(self::COPET_PID_OFFSET + $newID, intval($newTID),
+-				btstore_get()->PET[$newTID]['name']);
++			$tid = PetRoom::townTid(true, $newTID);
++			RPCContext::getInstance()->addPet(self::COPET_PID_OFFSET + $newID, $tid, self::petName($tid));
++		}
++	}
++
++	private static function petName($tid)
++	{
++		return isset(btstore_get()->PET[$tid]) ? btstore_get()->PET[$tid]['name'] : '';
++	}
++
++	/** Gửi pet chính đang trang bị ($pet từ EnPet::getUserCurPet) cho lcserver, theo hình tượng đã chọn. */
++	public static function addMainPet($pet)
++	{
++		$tid = PetRoom::townTid(false, $pet['tid']);
++		RPCContext::getInstance()->addPet(intval($pet['id']), $tid, self::petName($tid));
++	}
++
++	/** tid và tên pet chính đi theo cho City::userInfoForEnterTown. */
++	public static function mainPetTownInfo($pet, $uid)
++	{
++		$tid = PetRoom::townTid(false, $pet['tid'], $uid);
++		return array('tid' => $tid, 'name' => self::petName($tid));
++	}
++
++	/**
++	 * Đổi hình tượng ở phòng pet (PetRoom::setShow): gửi lại pet đang đi theo với hình dạng mới.
++	 * lcserver không có lệnh đổi tid, nên bỏ rồi thêm lại cùng pid.
++	 */
++	public static function refreshTownPet($isCopet)
++	{
++		$uid = RPCContext::getInstance()->getUid();
++		if ($isCopet)
++		{
++			$pet = EnCoPet::getUserCurPet($uid);
++			if ($pet === false || empty($pet['id']) || !self::isShowCoPet())
++			{
++				return;
++			}
++			RPCContext::getInstance()->delPet(self::COPET_PID_OFFSET + intval($pet['id']));
++			self::addCoPetToTown();
++		}
++		else
++		{
++			$pet = EnPet::getUserCurPet($uid);
++			if ($pet === false || empty($pet['id']) || !self::isShowPet())
++			{
++				return;
++			}
++			RPCContext::getInstance()->delPet(intval($pet['id']));
++			self::addMainPet($pet);
+ 		}
+ 	}
+ }
+diff -u --strip-trailing-cr -r _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/PetLogic.class.php source/home/pirate/rpcfw/module/pet/PetLogic.class.php
+--- _backups/avatar-layering-20261210/rpcfw-before-room/module/pet/PetLogic.class.php	2026-12-10 05:32:22.000000000 +0700
++++ source/home/pirate/rpcfw/module/pet/PetLogic.class.php	2026-12-10 05:58:06.870084100 +0700
+@@ -302,10 +302,9 @@
+ 		// 获取宠物信息
+ 		$petInfo = self::getUserPetInfo();
+ 		// 告诉前端，显示个宠物出来 (VHT: chỉ khi đang bật "Theo")
++		// VHT: theo hình tượng đã chọn ở phòng pet (PetRoom)
+ 		if (PetFollow::isShowPet())
+-		RPCContext::getInstance()->addPet(intval($petInfo['cur_pet']), 
+-		                                  intval($petInfo['va_pet_info'][$petInfo['cur_pet']]['tid']),
+-		                                  btstore_get()->PET[$petInfo['va_pet_info'][$petInfo['cur_pet']]['tid']]['name']);
++		PetFollow::addMainPet(array('id' => $petInfo['cur_pet'], 'tid' => $petInfo['va_pet_info'][$petInfo['cur_pet']]['tid']));
+ 		return 'ok';
+ 	}
+ 
+@@ -1648,7 +1647,24 @@
+ 		$tid = $petInfo['va_pet_info'][$petID]['tid'];
+ 		$info = btstore_get()->PET_SKILL_UP[$tid][$petInfo['va_pet_info'][$petID]['talent_lv']+1];
+ 		$bag = BagManager::getInstance()->getBag();
+-		if ($bag->deleteItembyTemplateID(key($info['item_need']), $info['item_need'][key($info['item_need'])])==true);
++		// VHT: bản gốc gọi key() thẳng trên phần tử btstore (là object) nên PHP báo lỗi và không nâng được;
++		// dấu ';' sau if còn làm khối dưới chạy cả khi không trừ được vật phẩm.
++		if (empty($info) || empty($info['item_need']))
++		{
++			Logger::warning('upTalentSkill: no next talent level for pet %d tid %d', $petID, $tid);
++			throw new Exception('fake');
++		}
++		$need = $info['item_need'];
++		if (is_object($need))
++		{
++			$need = $need->toArray();
++		}
++		$needTid = key($need);
++		if ($bag->deleteItembyTemplateID($needTid, $need[$needTid]) != true)
++		{
++			Logger::warning('upTalentSkill: not enough item %d x %d', $needTid, $need[$needTid]);
++			throw new Exception('fake');
++		}
+ 		{
+ 			$rate = floor($info['success'] + $info['fail'] * $petInfo['va_pet_info'][$petID]['talent_lose_times']) / 100;
+ 			if ($rate > 100)

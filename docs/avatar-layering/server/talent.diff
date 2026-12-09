@@ -1,0 +1,28 @@
+--- _backups/avatar-layering-20261210/rpcfw-before-talent/CoPetLogic.class.php	2017-10-13 18:19:41.000000000 +0700
++++ source/home/pirate/rpcfw/module/copet/CoPetLogic.class.php	2026-12-10 05:58:06.868903700 +0700
+@@ -993,7 +993,24 @@
+ 		$tid = $petInfo['va_pet_info'][$petID]['tid'];
+ 		$info = btstore_get()->PET_SKILL_UP[$tid][$petInfo['va_pet_info'][$petID]['talent_lv']+1];
+ 		$bag = BagManager::getInstance()->getBag();
+-		if ($bag->deleteItembyTemplateID(key($info['item_need']), $info['item_need'][key($info['item_need'])])==true);
++		// VHT: bản gốc gọi key() thẳng trên phần tử btstore (là object) nên PHP báo lỗi và không nâng được;
++		// dấu ';' sau if còn làm khối dưới chạy cả khi không trừ được vật phẩm.
++		if (empty($info) || empty($info['item_need']))
++		{
++			Logger::warning('upTalentSkill: no next talent level for pet %d tid %d', $petID, $tid);
++			throw new Exception('fake');
++		}
++		$need = $info['item_need'];
++		if (is_object($need))
++		{
++			$need = $need->toArray();
++		}
++		$needTid = key($need);
++		if ($bag->deleteItembyTemplateID($needTid, $need[$needTid]) != true)
++		{
++			Logger::warning('upTalentSkill: not enough item %d x %d', $needTid, $need[$needTid]);
++			throw new Exception('fake');
++		}
+ 		{
+ 			$rate = floor($info['success'] + $info['fail'] * $petInfo['va_pet_info'][$petID]['talent_lose_times']) / 100;
+ 			if ($rate > 100)

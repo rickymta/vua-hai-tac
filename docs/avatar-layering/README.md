@@ -108,7 +108,7 @@ offline, vào game:
 - Thử xong: thoát game, tháo cả hai pet (tportal2 `cur_pet` = 0 như cũ). Dòng `t_pet_follow` của 25602 = (1, 1).
 
 **Còn lại / lưu ý:**
-- `pet.setShowPetID` / `copet.setShowCoPetID` (chọn pet trưng ở phòng pet trên thuyền) vẫn chưa có mã máy chủ.
+- `pet.setShowPetID` / `copet.setShowCoPetID`: đã làm sau, xem mục "Phòng pet" bên dưới.
 - Người chơi đang online cần tải lại trang (F5) để nhận TownModule mới. Phía máy chủ có hiệu lực ngay, nhưng pet phụ
   chỉ hiện sau lần vào thành phố kế tiếp hoặc khi trang bị lại.
 
@@ -144,3 +144,55 @@ Kiểm chứng bằng CLI trên tportal2 (offline, chỉ trong bộ nhớ, khôn
 - Trang bị pet 3: `swallow(1,3)`, `swallow(1,1)`, `swallow(1,99)` đều bị từ chối. `swallowAll(2)` bỏ qua pet 3
   (phẩm chất 6 < 7, cấp 1, nhưng đang trang bị).
 - Tháo pet: `swallowAll(2)` nuốt pet 3, pet 2 lên cấp 3, như trước.
+
+## Phòng pet: bộ sưu tập và "hiển thị hình tượng" (2026-12-10)
+
+Phòng pet trên thuyền (PetRoomModule) có ba nút dùng máy chủ, và ở bản gốc cả ba đều là hàm rỗng trả về `null`:
+- `pet/copet.getUserPetCollectionInfo`: cho biết đã sưu tầm những pet nào.
+- `pet.setShowPetID` / `copet.setShowCoPetID`: nút "Tiến hành hiển thị hình tượng Pet đã chọn" ở mỗi ô.
+- `getPrize`: lĩnh thưởng sưu tầm.
+
+Nút hình tượng chỉ bật với pet có trong bộ sưu tập (`PetBtnUI`: `hasPetIndex != -1`), nên phải làm bộ sưu tập trước.
+Ngoài phòng pet, client không dùng `cur_show_pet` / `cur_show_copet` ở đâu khác. Vậy "hình tượng" chỉ có tác dụng ở
+phía máy chủ: đó là tid gửi cho lcserver, tức hình dạng của pet đi theo trong thành phố.
+
+Máy chủ (vht-logic + `source/`; bản trong container trước khi sửa ở `_backups/avatar-layering-20261210/rpcfw-before-room/`):
+- Mới `module/pet/PetRoom.class.php` (+ `petroom` trong `def/Classes.def.php`) và bảng `t_pet_room`
+  (`t_pet_room.sql`, đã tạo trong `pirate20002`). Bảng giữ `cur_show_pet`, `cur_show_copet` và `va_room`
+  (`pet` / `copet` = các tid đã từng có).
+- `getUserPetCollectionInfo` trả `{ids: [tid...], prized: []}`. Danh sách là những gì đã lưu, gộp thêm mọi pet đang có
+  (kể cả trong kho) mỗi lần đọc. Pet đã mất trước khi có bảng này thì không còn dấu vết nên không được tính.
+- `setShowPetID(tid)` / `setShowCoPetID(tid)`: tid phải có trong bộ sưu tập và đúng loại (> 30000 là pet phụ, như
+  client); 0 = bỏ chọn. Pet đang đi theo được gửi lại ngay với hình dạng mới (`delPet` rồi `addPet` cùng pid).
+- Mọi chỗ gửi pet cho lcserver đều theo hình tượng đã chọn: `City::userInfoForEnterTown`, `PetLogic::equip`,
+  `PetFollow` (bật theo, vào thành phố, đổi pet phụ).
+- `getUserPetInfo` trả thêm `cur_show_pet` / `cur_show_copet`, để nút hiện đúng trạng thái khi mở phòng pet.
+- `getPrize` trả `'err'` (chưa làm thưởng sưu tầm). Trước đây hàm trả `null` làm client lỗi khi đọc `data.bag`;
+  giờ client chỉ bỏ qua.
+
+**Trạng thái phòng pet (06:00, 2026-12-10): đã triển khai, CHƯA kiểm chứng trong game.** tportal2 đang được session khác
+dùng; tportal1 chưa có thuyền (thử bằng CLI trên 25601 dừng ở `MyBoat::getCurBoatInfo`). Cần thử: mở phòng pet,
+bấm hình tượng cho một pet chính / pet phụ, xem pet đi theo đổi hình dạng trong thành phố.
+
+## Nâng cấp thiên phú pet chính / pet phụ (2026-12-10, dở dang)
+
+Báo lỗi: cả hai cửa sổ "Thiên Phú" bấm Nâng cấp không được (uid 25600).
+
+**Pet phụ: đã sửa phía máy chủ.** `rpc.log.wf` ghi: `key() expects parameter 1 to be array, object given` ở
+`CoPetLogic.class.php` dòng 996. Hàm `upTalentSkill` gọi `key()` lên `PET_SKILL_UP[...]['item_need']`, là object
+btstore chứ không phải mảng. Bản gốc còn có dấu `;` thừa sau `if (deleteItembyTemplateID(...)==true);`, nên khối
+nâng cấp chạy cả khi không trừ được vật phẩm.
+- Sửa ở cả `CoPetLogic::upTalentSkill` và `PetLogic::upTalentSkill`:
+  - đổi `item_need` sang mảng (`toArray()`);
+  - báo lỗi (`fake`) khi không có cấp kế tiếp hoặc không trừ được vật phẩm.
+- Tỉ lệ thành công và cách tăng cấp giữ như cũ: `(success + fail × số lần thất bại) / 100`, so với `rand(0,100)`.
+- Bản trong container trước khi sửa: `_backups/avatar-layering-20261210/rpcfw-before-talent/`.
+- **Chưa thử trong game.**
+
+**Pet chính: chưa sửa, do thiếu dữ liệu.** Pet chính của 25600 là tid `210616`, talent_lv 1. Btstore `PET[210616]`
+không có tên, và `PET_SKILL_UP` không có khoá 21xxxx nào: chỉ có 40 tid pet chính gốc (2…83) và pet phụ 300001–300038.
+Vì vậy cột "cấp kế tiếp" trống; client có lẽ cũng thiếu bảng tương ứng (chưa kiểm). Có thể tid 21xxxx là pet tiến hoá
+mới thêm vào btstore PET/PET_EVOLUTION (session items, 22:19 UTC).
+Hướng làm tiếp, chưa quyết:
+- lấy bảng thiên phú theo tid gốc của pet tiến hoá (tra `PET_EVOLUTION`);
+- hoặc bổ sung `PET_SKILL_UP` cho 21xxxx, cả ở btstore lẫn xml client.
