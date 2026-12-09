@@ -275,6 +275,7 @@ class Activities
     public static function rearmBoss()
     {
         self::boot();
+        ActivityXml::serverOpen(); // nạp GameConf (BossUtil cần), boot initExtern của admin chưa nạp
         $ret = array();
         $boss = new Boss();
         foreach (btstore_get()->BOSS as $id => $v) {
