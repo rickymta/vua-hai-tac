@@ -1,0 +1,45 @@
+--- a/module/copet/MyCoPet.class.php
++++ b/module/copet/MyCoPet.class.php
+@@ -128,7 +128,19 @@
+ 	}
+ 	
+ 	function swallow($petID, $petID_swallowed)
+-	{		
++	{
++		// VHT: như client (PetSwallowPane) — không nuốt pet đang trang bị, pet đã khoá, hay chính nó.
++		// Bản gốc không kiểm, nên nuốt pet phụ đang trang bị để lại cur_pet trỏ tới pet đã mất.
++		if ($petID == $petID_swallowed || !$this->checkPetExist($petID) || !$this->checkPetExist($petID_swallowed))
++		{
++			Logger::fatal('swallow: invalid copet %d <- %d', $petID, $petID_swallowed);
++			throw new Exception('fake');
++		}
++		if ($petID_swallowed == $this->m_pet['cur_pet'] || !empty($this->m_pet['va_pet_info'][$petID_swallowed]['lock']))
++		{
++			Logger::fatal('swallow: copet %d is equipped or locked', $petID_swallowed);
++			throw new Exception('fake');
++		}
+ 		$exp = self::__calculateAllExp($petID_swallowed) + intval(btstore_get()->PET[$this->m_pet['va_pet_info'][$petID_swallowed]['tid']]['swallow_exp']);
+ 		unset($this->m_pet['va_pet_info'][$petID_swallowed]);
+ 		self::resetExpLv($petID, $this->m_pet['va_pet_info'][$petID]['exp']+$exp, 0);		
+@@ -136,11 +148,20 @@
+ 
+ 	function swallowAll($petID)
+ 	{
++		if (!$this->checkPetExist($petID))
++		{
++			Logger::fatal('swallowAll: invalid copet %d', $petID);
++			throw new Exception('fake');
++		}
+ 		$quality = btstore_get()->PET[$this->m_pet['va_pet_info'][$petID]['tid']]['quality'];
+ 		$exp = 0;		
+ 		foreach ($this->m_pet['va_pet_info'] as $pet => $info)
+ 		{			
+-			if ($info['lock'] == 0 && $quality > btstore_get()->PET[$info['tid']]['quality'])
++			// VHT: cùng điều kiện với client (PetSwallMediator): cấp 1, không khoá, không phải pet đang trang bị
++			// hay chính nó. Bản gốc thiếu ba điều kiện sau, nên nuốt cả pet đang trang bị và pet đã lên cấp
++			// mà client vẫn hiển thị.
++			if ($pet != $petID && $pet != $this->m_pet['cur_pet'] && intval($info['lv']) == 1
++				&& $info['lock'] == 0 && $quality > btstore_get()->PET[$info['tid']]['quality'])
+ 			{
+ 				$exp += self::__calculateAllExp($pet) + intval(btstore_get()->PET[$this->m_pet['va_pet_info'][$pet]['tid']]['swallow_exp']);
+ 				unset($this->m_pet['va_pet_info'][$pet]);

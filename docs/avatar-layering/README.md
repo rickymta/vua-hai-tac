@@ -108,8 +108,6 @@ offline, vào game:
 - Thử xong: thoát game, tháo cả hai pet (tportal2 `cur_pet` = 0 như cũ). Dòng `t_pet_follow` của 25602 = (1, 1).
 
 **Còn lại / lưu ý:**
-- Pet phụ có thể bị `swallow` (nuốt) trong khi đang trang bị: mã gốc không xoá `cur_pet` trong trường hợp này
-  (lỗi sẵn có, chưa sửa). Khi đó `addCoPetToTown` bỏ qua vì không còn `tid`.
 - `pet.setShowPetID` / `copet.setShowCoPetID` (chọn pet trưng ở phòng pet trên thuyền) vẫn chưa có mã máy chủ.
 - Người chơi đang online cần tải lại trang (F5) để nhận TownModule mới. Phía máy chủ có hiệu lực ngay, nhưng pet phụ
   chỉ hiện sau lần vào thành phố kế tiếp hoặc khi trang bị lại.
@@ -124,3 +122,25 @@ offline, vào game:
 4. Client: `MapMaster.addPetRole` gán `SceneVars.mypetId` cho pet nào thêm sau cùng; nên bỏ qua với `pid > 100000`.
 5. Rủi ro cần thử trước: lcserver là binary; chưa biết nó có cho hai sub player cho một người chơi hay không,
    và `town.move` có nhận `pid > 100000` không.
+
+## Sửa lỗi nuốt pet phụ đang trang bị (2026-12-10)
+
+`MyCoPet::swallow` / `swallowAll` ở máy chủ không kiểm gì, còn client thì có:
+- Nuốt một con (`PetSwallowPane`): client chặn pet đang trang bị ("deputyPet.39") và pet đã khoá.
+  Máy chủ không chặn, nên gọi thẳng API sẽ xoá pet phụ đang trang bị mà `cur_pet` vẫn trỏ tới nó.
+- Nuốt tất cả (`PetSwallMediator`): client chỉ tính pet **cấp 1**, không khoá, **không phải pet đang trang bị**,
+  phẩm chất thấp hơn. Máy chủ chỉ xét "không khoá + phẩm chất thấp hơn", nên xoá cả pet đang trang bị và pet đã lên cấp
+  mà client vẫn hiển thị (tải lại game là mất).
+
+Sửa (`module/copet/MyCoPet.class.php`, vht-logic + `source/`, bản trước: `_backups/avatar-layering-20261210/rpcfw/module/copet/MyCoPet.class.php.before-swallow`):
+- `swallow($petID, $swallowed)`: báo lỗi (`fake`) nếu một trong hai pet không tồn tại, nếu hai id trùng nhau,
+  hoặc nếu pet bị nuốt đang trang bị hay đã khoá.
+- `swallowAll($petID)`: báo lỗi nếu `$petID` không tồn tại; chỉ nuốt pet khác chính nó, không trang bị, cấp 1,
+  không khoá, phẩm chất thấp hơn (đúng điều kiện client).
+
+Dữ liệu hiện có: quét `t_copet` (21 dòng) không có `cur_pet` nào trỏ tới pet đã mất, nên không cần sửa dữ liệu.
+
+Kiểm chứng bằng CLI trên tportal2 (offline, chỉ trong bộ nhớ, không gọi `save`; DB sau đó vẫn `cur=0`, pet 1,2,3):
+- Trang bị pet 3: `swallow(1,3)`, `swallow(1,1)`, `swallow(1,99)` đều bị từ chối. `swallowAll(2)` bỏ qua pet 3
+  (phẩm chất 6 < 7, cấp 1, nhưng đang trang bị).
+- Tháo pet: `swallowAll(2)` nuốt pet 3, pet 2 lên cấp 3, như trước.
