@@ -331,10 +331,8 @@
     item('#/players', 'Người chơi', 'players');
     item('#/log', 'Nhật ký', 'log');
     item('#/cards', 'Thẻ nạp', 'cards');
-    menu.appendChild(h('li', { class: 'nav-item-heading', text: 'Vận hành (sắp có)' }));
-    menu.appendChild(h('li', { class: 'nav-item is-disabled' }, [
-      h('a', { class: 'nav-link disabled', href: '#/', tabindex: '-1', 'aria-disabled': 'true' }, [h('span', { class: 'nav-link-title', text: 'Máy chủ game' })])
-    ]));
+    menu.appendChild(h('li', { class: 'nav-item-heading', text: 'Vận hành' }));
+    item('#/activities', 'Hoạt động', 'activities');
     item('#/account', 'Tài khoản', 'account');
     menu.appendChild(h('li', { class: 'nav-item mt-3' }, [
       h('div', { class: 'px-3 small text-secondary', text: S.user ? 'Đăng nhập: ' + S.user : '' }),
@@ -1596,9 +1594,12 @@
     else if (r.path === '/log') { renderMenu('log'); viewLog(tok, r.query); }
     else if (r.path === '/cards') { renderMenu('cards'); viewCards(tok); }
     else if (r.path === '/account') { renderMenu('account'); viewAccount(); }
+    else if (r.path === '/activities' && window.VHT_ACTIVITIES) { renderMenu('activities'); window.VHT_ACTIVITIES(tok, r.query); }
     else { renderMenu(''); setTitle('Không tìm thấy trang'); var v = $('view'); clear(v); v.appendChild(h('a', { href: '#/', text: 'Về trang tổng quan' })); }
   }
 
+  /* helper dùng chung cho trang tách file (activities.js) */
+  window.VHT = { h: h, api: api, toast: toast, $: $, clear: clear, setTitle: setTitle, fmtTime: fmtTime, S: S };
   window.addEventListener('hashchange', route);
   route();
 })();

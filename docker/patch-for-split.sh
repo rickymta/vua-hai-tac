@@ -115,6 +115,11 @@ grep -q '^ *location ~ \^/T9NuoYa/\.\*\\\.html\$ { root /home/pirate/www; add_he
 # old title.xml/itemconfig.xml and the client crashes on ids it does not know (HUD missing).
 grep -q 'T9NuoYa/assets/xmls/' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /T9NuoYa/assets/xmls/ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
 grep -q '^ *location \^~ /T9NuoYa/assets/xmls/ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
+# Activity schedule (admin page "Hoạt động", docs/superpowers/specs/2026-12-07-activity-manager-design.md):
+# xmls.txt is rewritten by PHP in logic (rpcfw/www/activity_xmls.php) from the static file, which it reads back
+# from here as xmls.base.txt (only logic may fetch it). On any error the PHP returns the static file unchanged.
+grep -q 'activity_xmls.php' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location = /T9NuoYa/assets/xmls/xmls.txt { include fastcgi_params; fastcgi_pass '"$LOGIC"':5555; fastcgi_param SCRIPT_FILENAME /home/pirate/rpcfw/www/activity_xmls.php; fastcgi_param XMLS_BASE http://'"$WEB"'/T9NuoYa/assets/xmls/xmls.base.txt; }\n\1location = /T9NuoYa/assets/xmls/xmls.base.txt { allow '"$LOGIC"'; deny all; alias /home/pirate/www/T9NuoYa/assets/xmls/xmls.txt; }\n&#' "$f"
+grep -q "fastcgi_param SCRIPT_FILENAME /home/pirate/rpcfw/www/activity_xmls.php; fastcgi_param XMLS_BASE http://$WEB/" "$f"
 # Main.swf and module SWFs are patched in place (ruffle/patches, ruffle/module-patches): revalidate every load,
 # or browsers keep the old file for days (the originals carry a 2015 Last-Modified, so heuristic caching is long).
 grep -q 'T9NuoYa/(rf/Main' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ~ ^/T9NuoYa/(rf/Main\\.swf|(rf/)?assets/modules/.*\\.swf)$ { root /home/pirate/www; add_header Cache-Control no-cache; }\n&#' "$f"
