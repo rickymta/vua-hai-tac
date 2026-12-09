@@ -82,10 +82,25 @@ cùng tài khoản đẩy ra (14:49 và 14:58 UTC), nên **chưa bấm được 
 chức năng Cường hóa. Dữ liệu thử còn sẵn trên 25602: trái 1285802 (cấp 9, exp 24.089.000) cùng trái
 nguyên liệu 81119, 81120×2 (cho exp) và 81001×2, 81020 (0 exp, phải còn lại sau khi dung hợp).
 
+## Đồng bộ exp trái 81123 (đã làm, 2026-12-09)
+
+Btstore `ITEMS` gốc của server (bản 2022, `_backups/giftbag-drops-20261207/ITEMS`) ghi 81123 "Trái Kinh nghiệm cực đại"
+`exp = 10000000`. Client (`xmls.txt` → `itemconfig.xml`, `exp_eat` và câu mô tả) ghi 50000. Các bậc 81119–81122
+(500/2000/5000/20000) khớp nhau. Người dùng chọn **giữ 10.000.000 theo server**, nên chỉ sửa phía client:
+
+- `xmls.txt` (mục `itemconfig.xml`, chỉ phần tử 81123): `exp_eat="10000000"`, mô tả "Nuốt vào nhận 10000000 k.nghiệm".
+  Ghi bằng `docs/activities-events/xmls_replace.py` (giữ nguyên byte nén của các mục khác). md5 `a4350d8b…` → `1147769f…`,
+  đã đẩy lên repo `assets/`, vht-web và vht-logic. `activity_xmls.php` trả bản mới (đã tải về kiểm).
+- `www/_admincp_v4/config/itemconfig.xml` (admin cũ) sửa giống vậy, trong `source/` và vht-web, vht-admin, vht-logic.
+- Bản gốc: `_backups/exp81123-20261209/`. Không đổi btstore, không cần nạp lại php-fpm.
+
+Sau khi sửa, hộp xác nhận của client hiện đúng tổng exp mà server cộng (ví dụ uid 25600: 30.010.750 thay vì 160750).
+
+Còn lệch nhỏ chưa đụng tới: 82721 (client 350 / server 300), 83027–83029, 83031, 83037, 83038, 83041 (300 / 350),
+83030, 83032–83034 (300 / 0), 83042 (300 / 250).
+
 ## Còn tồn đọng (chưa sửa)
 
-- **Lệch exp 81123** (và có thể các trái exp khác): server 10.000.000, client 50.000. Cần quyết định giá trị
-  nào đúng rồi đồng bộ btstore ↔ XML client.
 - Container thiếu `/home/pirate/admin/log`, nên lỗi PHP fatal của php-fpm bị mất. Nên thêm thư mục này vào image.
 - Log PHP vừa bật bắt được một lỗi khác: `Class 'GameConf' not found in rpcfw/module/boss/BossUtil.class.php:226`
   (22:38:08 giờ server).
