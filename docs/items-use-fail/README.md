@@ -199,7 +199,12 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
 - Nguồn gốc (`petHome`, chỉ có ở client): 61 pet đó "Đến từ vùng núi tuyết xa xôi" → "Đến từ đảo Greenbit"
   (cùng `rename_pet83.py`). xmls.txt `ef239ce8…` → `bc294361fa0b171dda4e92f06ec12833`; server không đổi.
   Bản trước: `_backups/pet83-home-20261210/`.
-- Chưa đổi: hình (gấu trúc `xiongmao.png`; client không có ảnh ong cho pet).
+- Hình (theo yêu cầu): `icon` của 61 pet `xiongmao.png` → `taohongfeng.png` (ảnh ong hồng, đúng `img_1` của server),
+  `itemSmall` của trứng 110083 → `itemSmall/taohongfeng.png`. Client chỉ có ảnh này ở `bitmaps/itemSmall/`; đã chép thành
+  `bitmaps/petIcon/taohongfeng.png` (48×48, như `onimaru.png`) ở repo `assets/`, vht-web, vht-logic.
+  xmls.txt `bc294361…` → `42ab4fb4558a0f6f1d30e166ebedf0a2`. Bản trước: `_backups/pet83-icon-20261210/`.
+- Chưa đổi: hình thân pet khi đi theo/trong khung pet (`action_tempID` 5003 = gấu trúc): client không có mô hình
+  `act_id` 246 của server (không có `tz/body/body246_*`); ảnh lớn của trứng (`itemBig/10006.jpg`).
 
 ## Lưu ý
 
