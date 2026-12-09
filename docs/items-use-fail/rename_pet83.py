@@ -1,7 +1,7 @@
 """Rename pet 83 and its evolution chain 108301-108360 to "Ong Hồng Đào" in the client's xmls.txt, and give them the
 description of the server's own data (PET detail, translated) instead of the panda one of "Pet dự bị 60".
 
-  pet.xml         name and description of 83 and 108301-108360.
+  pet.xml         name, description and petHome ("Đến từ đảo Greenbit") of 83 and 108301-108360.
   itemconfig.xml  egg 110083: name, "Pet dự bị60" and the panda sentence in its info.
 The server side (PET t_name/name/detail, "桃红蜂") is rename_pet83.php. Re-runnable.
 Usage: py -3 -I rename_pet83.py <xmls.txt in> <xmls.txt out>
@@ -17,6 +17,7 @@ NAME = 'Ong Hồng Đào'
 # Server PET detail: 生活在格林比特的特殊蜂，外形像是蚂蚁却会飞行。同时也是咚塔塔王国的人的交通工具之一。
 DESC = ('Loài ong đặc biệt sống ở Greenbit, trông giống kiến nhưng biết bay. '
         'Cũng là một trong những phương tiện đi lại của người dân vương quốc Tontatta.')
+HOME = 'Đến từ đảo Greenbit'
 PANDA = 'Gấu trúc đến từ Phương Đông, tên Panda, thích ăn cà tím'
 IDS = [83] + list(range(108301, 108361))
 
@@ -27,8 +28,10 @@ def edit_pet(xml, log):
         xml, k = re.subn(r'(<pet id="%d" name=")[^"]*"( description=")[^"]*"' % i,
                          lambda m: m.group(1) + NAME + '"' + m.group(2) + '&quot;' + DESC + '&quot;"', xml)
         assert k == 1, (i, k)
+        xml, k = re.subn(r'(<pet id="%d" [^>]*?\spetHome=")[^"]*"' % i, lambda m: m.group(1) + HOME + '"', xml)
+        assert k == 1, (i, k)
         n += k
-    log.append('pet.xml: %d names and descriptions' % n)
+    log.append('pet.xml: %d names, descriptions, petHome' % n)
     return xml
 
 

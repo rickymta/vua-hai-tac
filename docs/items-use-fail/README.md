@@ -196,7 +196,10 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
   của người dân vương quốc Tontatta." Server `PET` detail cũng ghi câu đó.
   xmls.txt `d6b2cfc4…` → `ef239ce887ffcc938e85e5423944a9d0`; PET `1a717636…` → `9fdcf87b97247507fb0fd183b2b728e6`,
   nạp lại php-fpm 22:47 UTC. Bản trước: `_backups/pet83-desc-20261210/`.
-- Chưa đổi: hình (gấu trúc `xiongmao.png`) và "Đến từ vùng núi tuyết xa xôi" (`petHome`, dùng chung cho các pet dự bị).
+- Nguồn gốc (`petHome`, chỉ có ở client): 61 pet đó "Đến từ vùng núi tuyết xa xôi" → "Đến từ đảo Greenbit"
+  (cùng `rename_pet83.py`). xmls.txt `ef239ce8…` → `bc294361fa0b171dda4e92f06ec12833`; server không đổi.
+  Bản trước: `_backups/pet83-home-20261210/`.
+- Chưa đổi: hình (gấu trúc `xiongmao.png`; client không có ảnh ong cho pet).
 
 ## Lưu ý
 
