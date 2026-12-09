@@ -62,6 +62,24 @@ Bản gốc: `_backups/items-use-fail-20261209/` (`ITEMS.orig`, `xmls.txt.orig`)
 Với Duyên: log cho thấy người dùng đã tự dùng cả 3 trứng lúc 23:47 (giờ container) sau khi sửa, không còn cảnh báo cấp;
 bảng `t_pet` của uid 25600 có 200006, 200007, 200008.
 
+## Vì sao 3 pet không tiến hoá được (2026-12-10)
+
+Bảng "Thông tin pet" hiện nút Tiến hóa cho mọi pet, nhưng khung Tiến hóa của Inuarashi để trống bên phải.
+Log không có lần gọi `pet.evolution` nào, tức client tự chặn. Đây là dữ liệu gốc, không phải lỗi:
+
+- Client `pet.xml`: 200000–200008 đều có `petUpID` = `maxId` = chính id đó (pet tiến hoá được như Hổ chiến 102410
+  có `maxId="102435"`), và `pet_growup.xml` không có mục nào cho 2000xx.
+- Server: `PET[200006..200008].evolution_id` trỏ về chính nó nhưng `PET_EVOLUTION` không có mục này
+  (`PetLogic::evolution` sẽ báo "evolution is max"). 200005 có mục nhưng `after_evolution_id` = 200005.
+  Không có template pet nào nối sau 200000–200008.
+- Các pet này đã sẵn ở mức "cuối chuỗi": lĩnh ngộ ban đầu 200, tối đa 20 kỹ năng, kỹ năng lv 30, 8 sao,
+  cao hơn bậc cuối của chuỗi tiến hoá thường (Hổ chiến bậc 26: lĩnh ngộ 45, 8 ô kỹ năng, 7 sao).
+
+Muốn cho tiến hoá thì phải tạo template pet mới (server `PET`, `PET_EVOLUTION`, ánh xạ kỹ năng; client `pet.xml`,
+`pet_growup.xml`), tức thêm nội dung mới chứ không phải sửa lỗi.
+
+Phát hiện phụ: Onimaru Vệ Hồ (72, 120001–120060) có trong `pet.xml` của client nhưng server `PET` không có.
+
 ## Lưu ý
 
 - "Sử dụng thất bại" với trứng thú cưng còn xảy ra khi **hết ô thú cưng** (`pet_slots` ≤ số thú cưng ngoài kho):
