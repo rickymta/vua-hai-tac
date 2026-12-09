@@ -7,6 +7,7 @@
 !portal/www/**
 !ruffle/T9NuoYa_ruffle.html
 !ruffle/ws_tcp_bridge.py
+!ruffle/fonts/**
 !ruffle/patched/rf/Main.swf
 !ruffle/patched/modules/**
 !ruffle/patched/moduleUi/**
