@@ -1,0 +1,69 @@
+# Trứng thú cưng "sử dụng thất bại" và đổi tên Cat Viper → Nekomamushi (2026-12-09)
+
+## Triệu chứng
+
+Nhân vật Duyên (uid 25600, cấp 81–82) bấm Dùng 3 vật phẩm **Công tước Inuarashi**, **Vua Bam**, **Cat Viper**
+ở túi đồ, game báo "sử dụng thất bại".
+
+## Các vật phẩm
+
+| id | tên client | loại server | cho thú cưng |
+|---|---|---|---|
+| 110228 | Công tước Inuarashi | 11 (trứng thú cưng, petEggType 1) | 200006 |
+| 110229 | Vua Bam | 11 | 200007 |
+| 110230 | Cat Viper → **Nekomamushi** | 11 | 200008 |
+| 900011 / 900012 / 900013 | mảnh tương ứng (100 mảnh ghép 1 trứng) | 13 | — |
+
+Tên lấy từ `itemconfig.xml` và `pet.xml` trong `xmls.txt`. Btstore `ITEMS` và `PET` ở server có đủ các id này.
+
+## Nguyên nhân gốc
+
+`rpc.log.wf` (vht-logic):
+
+```
+[20261209 23:39:57][WARNING][uid:25600][module/bag/Bag.class.php:483]invalid user level:81 not in [85, 201)!
+```
+
+Trong btstore `ITEMS`, 9 trứng thú cưng 110222–110230 có `use_info.use_req_user_level = [85, 201]`.
+`Bag::useItem` (module/bag/Bag.class.php, dòng ~475) từ chối khi cấp người chơi < 85, trả `use_success=false`
+mà không có lỗi RPC, nên client chỉ hiện "sử dụng thất bại". Client Việt hoá ghi `lvLimit="0"` cho cả 9 trứng này,
+nên tooltip không cho biết có giới hạn cấp. 55 trứng khác có cấp 85 ở server thì client cũng ghi `lvLimit="85"`,
+nên không đụng tới.
+
+Chín trứng bị lệch: 110222 Ace, 110223 Chim hồng hạc, 110224 Rebecca, 110225 Dragon of the End, 110226 Vua hổ,
+110227 Galot chân dài, 110228 Công tước Inuarashi, 110229 Vua Bam, 110230 Nekomamushi.
+
+## Sửa
+
+1. **btstore ITEMS**: đặt `use_req_user_level` của 9 trứng trên thành `[0, 201]` cho khớp client.
+   Script chạy lại được: `fix_pet_egg_level.php` (chỉ đổi mục còn đúng `[85,201]`).
+   md5 `3ac1ad9978c905b0a1a61533b8157454` → `2e338367259a6a35c58a502b31a0c5c2`, đã chép về
+   `source/home/pirate/rpcfw/data/btstore/ITEMS`. Đã nạp lại php-fpm một lần (`kill -USR2 10`, 15:44 UTC).
+2. **xmls.txt** (client): đổi tên bằng `rename_nekomamushi.py` (chỉ viết lại 2 mục zip, các mục khác giữ nguyên từng byte):
+   - `itemconfig.xml` 110230: `name` "Cat Viper" → "Nekomamushi"; mô tả "Sau khi Dùng nhận được Cat Viper, …" → "… Nekomamushi, …"
+   - `itemconfig.xml` 900013: "Mảnh Mèo Viper" → "Mảnh Nekomamushi"; mô tả → "Thu thập 100 mảnh Nekomamushi để tổng hợp thú cưng Nekomamushi"
+   - `pet.xml` 200008: `name` "Cat Viper" → "Nekomamushi"
+
+   md5 `1147769f6f9e6410f0918900bf914566` → `126e72c3740a1623abdd8547f5a72c41`, giống nhau ở repo
+   (`assets/T9NuoYa/assets/xmls/xmls.txt`), vht-web và vht-logic (`/home/pirate/www/T9NuoYa/assets/xmls/xmls.txt`,
+   chủ `pirate:pirate`, 755). Danh mục admin tự sinh lại (`admin/data/meta.json` client_md5 = md5 mới).
+
+Bản gốc: `_backups/items-use-fail-20261209/` (`ITEMS.orig`, `xmls.txt.orig`).
+
+## Kiểm chứng
+
+`pet_egg_test.php` (CLI, chỉ chạy trên tài khoản offline, từ chối uid 25600) trên tportal2 (uid 25602, cấp 70):
+
+- Gửi thư hệ thống (admin `MailSender`) có 110228, 110229, 110230 → mid 121708; `mail.fetchAllItems` nhận về túi.
+- Dùng 110228 → `use_success=true`, có thú cưng 200006; dùng 110229 → có 200007.
+- Dùng 110230 khi 2/2 ô thú cưng đã đầy → `use_success=false`, trứng **vẫn còn** trong túi.
+  `pet.putInWarehouse(1)` rồi dùng lại → `use_success=true`, có 200008.
+
+Với Duyên: log cho thấy người dùng đã tự dùng cả 3 trứng lúc 23:47 (giờ container) sau khi sửa, không còn cảnh báo cấp;
+bảng `t_pet` của uid 25600 có 200006, 200007, 200008.
+
+## Lưu ý
+
+- "Sử dụng thất bại" với trứng thú cưng còn xảy ra khi **hết ô thú cưng** (`pet_slots` ≤ số thú cưng ngoài kho):
+  cất bớt vào kho thú cưng hoặc mở thêm ô rồi dùng lại. Trứng không mất.
+- Tên trong client chỉ đổi sau khi tải lại trang game (F5) để client đọc `xmls.txt` mới.
