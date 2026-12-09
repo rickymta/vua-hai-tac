@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google" content="notranslate">
+    <title>Vua Hải Tặc 2023 (Ruffle)</title>
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; background: #000; overflow: hidden; }
+        body {
+            background-image: url('main.jpg');
+            background-size: cover;
+            background-repeat: no-repeat;
+        }
+        /* The game lays itself out for a 1260x660 stage (StageScaleMode.NO_SCALE), so the
+           player keeps that logical size and the whole box is scaled with a CSS transform. */
+        #game {
+            position: absolute; left: 0; top: 0;
+            width: 1260px; height: 660px;
+            transform-origin: 0 0;
+        }
+        #game ruffle-player, #game ruffle-object, #game > * { width: 100%; height: 100%; }
+        /* Cursors in the game (ruffle/cursors/): the lightning arrow cur1.png of the original
+           site's style-nlct-new.css, hot spot at its tip, and a hand drawn in the same style
+           (hand.png, from mkhand.py), hot spot at the fingertip. Our Ruffle build reads
+           --vht-cursor (arrow) and --vht-cursor-hand (buttons); see ruffle/README.md. */
+        #game { --vht-cursor: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABSklEQVRYw9VXiw6EMAjb/3+Vf4ZZzByDdk/ucrcEY1yUWgvUlH5nidSYuR6dXFS8ydj1TwFIJpEYAHLCxvAeC+A5L0c5AjHNoGFC6rquqwOivcftz3++9iHlmJPnzQJCXBKTWDyT8wDI2+dNDSKxQKDevcWK0KsAeKImy2fdz+IYWmChEaBNbgFSmhGgOSKaJPbNS4wB7LcGoAEPwAlTQkAwETZv6oQZBEJrQAMQCgCX6HabJGVYH0zjAZF2WMBdDfUBlrhE4WCt7JyC5wFo6nVNrDeezmewnRB1Rtgd1wH4FspmAW3PtgMumxHBIrRUd+fDumfA02y0NAjsGbY9IR7L9mpXC2c+sjNSJ0a1IG95xEbiAPSkhF4hxlFzQEio0B2JKfMQQESssBwl1OIPNMJ+cOJ9AzGhqeeOQn9uEIBv/0/Gqv1ED3+6bm5cSxSe7G/KAAAAAElFTkSuQmCC") 10 6, auto;
+                --vht-cursor-hand: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABq0lEQVR4nM1WCxKEIAgVx3vV0etk7GCRoPirdqY34yy1Ko8nSOCaQHRDAEjz2R5D6M6QFEA8sx1/EePvDUDDc3I9ogPMRT6mAJqm9qsXTB8BNLwfmyHpe2DfdzVjWRa9STTmCPjmv8n35Xxd1zgUocQA0tGNJbCfYUuOiRMNJnH4SoyjHYlLJejZJhTulV0FavVJRiVpmSPe3ITHhN9iCdaOUwcZ3EPIxKSkLHmDA37L94ZNAJVkIwLIPNi2rVIl+U76CMAiUCs7TsJjG1B2DiKUSKhCUbnga8yssmuBq4PtolRloFe5IuojyJBHnDu0bPmO1rASJQoF2rCcPJnH8Mk8QxSBEnsZ+ezmkwTwPECnkicn8Ry9i8glEZjEu9Ay+to0SfM1FYxu6U2vYspdFcwKQFMBxCIJ+c0LKpQBFAqA6OFkl15mVcijjztCMwdAkNChP1HhIt7orl7ytu1sszPC1pBQjwb3UKWf5QIHUL9aK6Abn1oyYK8b5phvzxZ6H6yhuzp+RADAP+5h12xGlSagMrq2dJxA6M4wP7kb74um9h/lbuITZPBbJH7lz+a/DUvqhAAAAABJRU5ErkJggg==") 12 5, pointer; }
+        #status {
+            position: fixed; left: 8px; bottom: 8px; color: #ccc; font: 12px sans-serif;
+            background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 4px;
+        }
+        #zoombar {
+            position: fixed; right: 8px; bottom: 8px; z-index: 10;
+            display: flex; gap: 4px; align-items: center;
+            font: 12px sans-serif; color: #ddd;
+            background: rgba(0,0,0,.55); padding: 4px 6px; border-radius: 6px;
+            opacity: .35; transition: opacity .2s;
+        }
+        #zoombar:hover { opacity: 1; }
+        #zoombar button {
+            font: 12px sans-serif; color: #fff; background: #3a3a3a; border: 1px solid #666;
+            border-radius: 4px; padding: 2px 8px; cursor: pointer;
+        }
+        #zoombar button.on { background: #b06a10; border-color: #e0a040; }
+        #zoomval { min-width: 42px; text-align: center; }
+    </style>
+    <script>
+    // Ruffle sizes its drawing buffer as CSS size x devicePixelRatio. Because the player is
+    // enlarged with a CSS transform, report a proportionally larger ratio so it renders at
+    // the enlarged resolution instead of being upscaled (blurry). Must run before ruffle.js.
+    // Our Ruffle build (patch 0007) then samples the game's unsmoothed bitmaps linearly
+    // while the stage is enlarged, so they are not blown up pixel by pixel (jagged).
+    (function () {
+        var real = window.devicePixelRatio || 1;
+        window.__vhtZoom = 1;
+        try {
+            Object.defineProperty(window, "devicePixelRatio", {
+                configurable: true,
+                get: function () { return real * Math.max(1, window.__vhtZoom); }
+            });
+        } catch (e) { /* keep the native value: zoom still works, only less sharp */ }
+    })();
+    // ?debug=1: keep a handle on Ruffle's WebAssembly memory so its size can be watched
+    // (window.__vhtWasmMemMB()).
+    if (/[?&]debug=1/.test(window.location.search)) {
+        ["instantiateStreaming", "instantiate"].forEach(function (name) {
+            var orig = WebAssembly[name];
+            WebAssembly[name] = function () {
+                return orig.apply(WebAssembly, arguments).then(function (r) {
+                    var exp = (r.instance || r).exports;
+                    if (exp && exp.memory) { window.__vhtWasmMem = exp.memory; window.__vhtWasmExports = exp; }
+                    return r;
+                });
+            };
+        });
+        window.__vhtWasmMemMB = function () {
+            return window.__vhtWasmMem ? Math.round(window.__vhtWasmMem.buffer.byteLength / 1048576) : null;
+        };
+        // vht_diag builds: allocation-site sampling. __vhtAllocStart(1048576) records a stack
+        // trace after every 1 MB allocated; __vhtAllocTop() lists the sites by sampled MB.
+        // __vhtLiveTop() does the same for sampled allocations that are still alive
+        // (retained memory rather than churn).
+        window.__vhtAllocSamples = [];
+        window.__vhtLiveSamples = new Map();
+        window.__vhtAllocSample = function (size, ptr) {
+            var old = Error.stackTraceLimit;
+            Error.stackTraceLimit = 40;
+            var st = new Error().stack;
+            Error.stackTraceLimit = old;
+            if (window.__vhtAllocSamples.length < 200000) { window.__vhtAllocSamples.push(st); }
+            window.__vhtLiveSamples.set(ptr, st);
+        };
+        window.__vhtFreeSample = function (ptr) { window.__vhtLiveSamples.delete(ptr); };
+        window.__vhtAllocStart = function (every) {
+            window.__vhtAllocSamples = [];
+            window.__vhtAllocEvery = every;
+            window.__vhtWasmExports.vht_heap_sample_every(every);
+        };
+        window.__vhtAllocStop = function () { window.__vhtWasmExports.vht_heap_sample_every(0); };
+        window.__vhtLiveTop = function (depth, n) {
+            return window.__vhtAllocTop(depth, n, Array.from(window.__vhtLiveSamples.values()));
+        };
+        // depth: how many frames above the allocator to group by.
+        window.__vhtAllocTop = function (depth, n, samples) {
+            var skip = /alloc|talc|raw_vec|__rust|Diag|vht|Error|__vhtAllocSample|reserve|with_capacity|do_reserve|grow_|finish_grow|hashbrown.*(resize|reserve)/;
+            var groups = {};
+            (samples || window.__vhtAllocSamples).forEach(function (st) {
+                var fr = st.split("\n").slice(1).map(function (l) {
+                    var m = l.match(/at (?:ruffle_web\.wasm\.)?(.*?) \(/);
+                    return m ? m[1].replace(/\[[0-9a-f]{16}\]/g, "").replace(/ruffle_core::|core::|alloc::/g, "") : l.trim();
+                }).filter(function (f) { return !skip.test(f); });
+                var key = fr.slice(0, depth || 3).join(" < ");
+                groups[key] = (groups[key] || 0) + 1;
+            });
+            var mbPer = (window.__vhtAllocEvery || 1048576) / 1048576;
+            return Object.keys(groups).map(function (k) { return [Math.round(groups[k] * mbPer), k]; })
+                .sort(function (a, b) { return b[0] - a[0]; }).slice(0, n || 15);
+        };
+        // Builds made with the vht_diag feature (ruffle/README.md) also report live heap use,
+        // by allocation size class ("<4KB": allocations under 4 KB): "MB in use/count".
+        window.__vhtHeap = function () {
+            var e = window.__vhtWasmExports;
+            if (!e || !e.vht_heap_bytes) { return null; }
+            var mb = function (b) { return Math.round(b / 104857.6) / 10; };
+            var buckets = {}, used = 0, live = 0;
+            for (var i = 0; i <= 32; i++) {
+                var b = e.vht_heap_bytes(i), n = e.vht_heap_count(i);
+                used += b; live += n;
+                if (b >= 1048576) { buckets["<" + (i >= 20 ? (1 << (i - 20)) + "MB" : i >= 10 ? (1 << (i - 10)) + "KB" : (1 << i) + "B")] = mb(b) + "/" + n; }
+            }
+            return { memMB: window.__vhtWasmMemMB(), usedMB: mb(used), live: live, buckets: buckets };
+        };
+    }
+    </script>
+    <!-- Ruffle: Flash Player emulator (WebAssembly), served from /ruffle/ (our own build, see
+         ruffle/README.md). Bump RUFFLE_BUILD whenever /ruffle/ is replaced, so browsers do not
+         keep an old ruffle.js (it names the .wasm files to load).
+         ?ruffle=NAME loads another build from /ruffle-NAME/ instead (for comparisons). -->
+    <script>
+    (function () {
+        var RUFFLE_BUILD = "2026-12-06-vht4";
+        var m = window.location.search.match(/[?&]ruffle=([a-z0-9]+)/);
+        document.write('<script src="/ruffle' + (m ? "-" + m[1] : "") + '/ruffle.js?b=' + RUFFLE_BUILD + '"><\/script>');
+    })();
+    </script>
+</head>
+<body>
+<div id="game"></div>
+<div id="status">Đang tải Ruffle…</div>
+<div id="zoombar" title="Cỡ cửa sổ game (phím tắt: Ctrl+Alt+0 vừa cửa sổ, Ctrl+Alt+1 gốc)">
+    <button id="zoomOut" title="Thu nhỏ">−</button>
+    <span id="zoomval">100%</span>
+    <button id="zoomIn" title="Phóng to">+</button>
+    <button id="zoomFit" title="Vừa cửa sổ trình duyệt">Vừa cửa sổ</button>
+    <button id="zoom1" title="Kích thước gốc 1260×660">Gốc</button>
+</div>
+<script>
+// Game window size: "fit" (default) scales 1260x660 to the browser window keeping the
+// aspect ratio; otherwise a fixed zoom factor. The choice is kept in localStorage.
+(function () {
+    var W = 1260, H = 660, MIN = 0.5, MAX = 3, STEP = 0.1;
+    var box = document.getElementById("game");
+    var val = document.getElementById("zoomval");
+    var btnFit = document.getElementById("zoomFit");
+    var mode = localStorage.getItem("vhtZoomMode") || "fit";
+    var fixed = parseFloat(localStorage.getItem("vhtZoom")) || 1;
+
+    function fitScale() { return Math.min(window.innerWidth / W, window.innerHeight / H); }
+
+    function apply() {
+        var z = mode === "fit" ? fitScale() : fixed;
+        z = Math.max(MIN, Math.min(MAX, z));
+        var left = Math.max(0, (window.innerWidth - W * z) / 2);
+        var top = Math.max(0, (window.innerHeight - H * z) / 2);
+        box.style.transform = "translate(" + left + "px," + top + "px) scale(" + z + ")";
+        document.body.style.overflow = (W * z > window.innerWidth + 1 || H * z > window.innerHeight + 1) ? "auto" : "hidden";
+        val.textContent = Math.round(z * 100) + "%";
+        btnFit.className = mode === "fit" ? "on" : "";
+        var changed = window.__vhtZoom !== z;
+        window.__vhtZoom = z;
+        // Let Ruffle pick up the new devicePixelRatio and resize its drawing buffer.
+        if (changed) { window.dispatchEvent(new Event("resize")); }
+    }
+    function setFixed(z) {
+        mode = "fixed"; fixed = Math.round(Math.max(MIN, Math.min(MAX, z)) * 10) / 10;
+        localStorage.setItem("vhtZoomMode", mode); localStorage.setItem("vhtZoom", fixed); apply();
+    }
+    function setFit() { mode = "fit"; localStorage.setItem("vhtZoomMode", mode); apply(); }
+    function current() { return window.__vhtZoom || 1; }
+
+    document.getElementById("zoomIn").onclick = function () { setFixed(current() + STEP); };
+    document.getElementById("zoomOut").onclick = function () { setFixed(current() - STEP); };
+    document.getElementById("zoom1").onclick = function () { setFixed(1); };
+    btnFit.onclick = setFit;
+    window.addEventListener("keydown", function (e) {
+        if (!(e.ctrlKey && e.altKey)) return;
+        if (e.key === "0") { setFit(); e.preventDefault(); }
+        else if (e.key === "1") { setFixed(1); e.preventDefault(); }
+        else if (e.key === "=" || e.key === "+") { setFixed(current() + STEP); e.preventDefault(); }
+        else if (e.key === "-") { setFixed(current() - STEP); e.preventDefault(); }
+    });
+    var t = null;
+    window.addEventListener("resize", function (e) {
+        if (!e.isTrusted) return;               // ignore the synthetic event sent above
+        clearTimeout(t); t = setTimeout(apply, 50);
+    });
+    apply();
+})();
+</script>
+<script>
+(function () {
+    // Game server address: same host that served this page, so the setup also works
+    // behind another IP / in Docker without editing this file.
+    var GAME_HOST = window.location.hostname;   // lcserver host as seen by the SWF
+    var GAME_PORT = 8002;                       // lcserver public port
+    var BRIDGE_PORT = 8003;                     // ws_tcp_bridge.py listen port
+    var BASE = window.location.protocol + "//" + window.location.host + "/T9NuoYa/";
+
+    var status = document.getElementById("status");
+    function setStatus(t) { status.textContent = t; }
+
+    var m = /[?&]sid=([^&#]+)/.exec(window.location.search);
+    if (!m) {
+        alert("Thiếu sid. Hãy vào game từ trang đăng nhập.");
+        setStatus("Thiếu sid");
+        return;
+    }
+
+    // Same flashvars as the original T9NuoYa.html, with host-relative URLs.
+    var flashvars = {
+        host: GAME_HOST,
+        port: GAME_PORT,
+        AMF: 3,
+        serverID: "game20002",
+        openDateTime: "2015-10-18-00-00-00",
+        mergeServerTime: "2015-10-18-15-00-00",
+        assetPath: BASE + "assets/",
+        // rf/Main.swf = Main.swf with XmlReader patched to build config XML lazily
+        // (see ruffle/patches). The file must be named Main.swf:
+        // the encrypted loader inside loading.swf refuses any other name. ?orig=1 loads the untouched Main.swf for comparison.
+        swfURL: BASE + (/[?&]orig=1/.test(window.location.search) ? "Main.swf" : "rf/Main.swf"),
+        configURL: BASE + "loadingTips.xml",
+        // The game's own "Nạp thẻ" buttons call this JS function (CommonCommand.chargeGoldHandler)
+        // instead of opening pay_url in a new tab.
+        js_fun: "vhtOpenWallet",
+        pid: decodeURIComponent(m[1])
+    };
+
+    // Inside the portal's /play.php the page is an iframe: open its "Nạp xu" panel over the game.
+    // Opened on its own, send the player to the portal in this same tab.
+    window.vhtOpenWallet = function () {
+        try {
+            if (window.parent !== window && window.parent.Portal) {
+                window.parent.Portal.openWallet("card");
+                return;
+            }
+        } catch (e) {}
+        if (confirm("Mở trang nạp xu? Game sẽ đóng lại.")) { window.location.href = "/"; }
+    };
+
+    window.RufflePlayer = window.RufflePlayer || {};
+    window.RufflePlayer.config = {
+        autoplay: "on",
+        unmuteOverlay: "hidden",
+        splashScreen: false,
+        letterbox: "on",
+        allowScriptAccess: true,
+        allowNetworking: "all",
+        // Flash used raw TCP; browsers cannot. Ruffle sends those bytes over WebSocket
+        // to the bridge, which forwards them to lcserver.
+        socketProxy: [{
+            host: GAME_HOST,
+            port: GAME_PORT,
+            // Over https (public server behind a reverse proxy, only 80/443 open) the bridge is
+            // reached on the same origin at /vht-ws/; over http (local Docker) directly on :8003.
+            proxyUrl: window.location.protocol === "https:"
+                ? "wss://" + window.location.host + "/vht-ws/"
+                : "ws://" + window.location.hostname + ":" + BRIDGE_PORT + "/"
+        }],
+        // Parsing assets/xmls/xmls.txt (6.9 MB of config XML) takes far longer under
+        // Ruffle than in Flash Player; the default 15 s limit kills the loader.
+        maxExecutionDuration: 300,
+        // The game uses device fonts (SimSun, Verdana, Times New Roman). Ruffle's
+        // built-in fallback font lacks Vietnamese glyphs, so let the browser draw them.
+        deviceFontRenderer: "canvas",
+        defaultFonts: {
+            sans: ["IBM Plex Sans", "Arial", "Tahoma", "Segoe UI", "Noto Sans"],
+            serif: ["Times New Roman", "Noto Serif"],
+            typewriter: ["Courier New", "Noto Sans Mono"]
+        },
+        // ?renderer=webgl|wgpu-webgl|webgpu|canvas forces one renderer (testing only).
+        preferredRenderer: (window.location.search.match(/[?&]renderer=([a-z-]+)/) || [])[1] || null,
+        // ?debug=1: show the game's trace() output and log every main-thread stall.
+        logLevel: /[?&]debug=1/.test(window.location.search) ? "info" : "warn"
+    };
+    if (/[?&]debug=1/.test(window.location.search)) {
+        var last = performance.now();
+        window.__vhtStalls = [];
+        setInterval(function () {
+            var now = performance.now();
+            if (now - last > 1000) {
+                window.__vhtStalls.push([(last / 1000).toFixed(1), ((now - last) / 1000).toFixed(1)]);
+                console.log("[vht] main thread blocked " + ((now - last) / 1000).toFixed(1) + " s at " + (last / 1000).toFixed(1) + " s");
+            }
+            last = now;
+        }, 200);
+    }
+
+    // Counter that advances only when the browser gets to run a task. The patched Main.swf
+    // (BabelTimeSocket) reads it to tell whether it really gave the browser a turn.
+    (function () {
+        var tick = 0;
+        var mc = new MessageChannel();
+        mc.port1.onmessage = function () { tick++; setTimeout(function () { mc.port2.postMessage(0); }, 0); };
+        mc.port2.postMessage(0);
+        window.__vhtTick = function () { return tick; };
+    })();
+
+    // Load-time measurement: log when the game opens its server connection (= loading done).
+    var t0 = performance.now();
+    var NativeWS = window.WebSocket;
+    window.WebSocket = function (url, protocols) {
+        console.log("[vht] game connecting to server after " + ((performance.now() - t0) / 1000).toFixed(1) + " s");
+        status.style.display = "none";
+        return protocols === undefined ? new NativeWS(url) : new NativeWS(url, protocols);
+    };
+    window.WebSocket.prototype = NativeWS.prototype;
+    ["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach(function (k) { window.WebSocket[k] = NativeWS[k]; });
+
+    // Before 2026-12-06 nginx sent no Cache-Control for SWF/XML, only a Last-Modified from
+    // 2013-2016, so browsers gave those files a heuristic lifetime of a year or more and never
+    // ask the server again: a module patched since then keeps showing its old version.
+    // For the paths nginx now marks no-cache, make every load a conditional request
+    // (a 304 with no body when nothing changed). Ruffle loads files through window.fetch.
+    var NativeFetch = window.fetch;
+    // assets/ui/ and assets/moduleUi/ (image SWFs, patched 2026-12-09 for Vietnamese text images, see
+    // docs/red-paper) get no Cache-Control from nginx at all, so revalidate them here too.
+    var REVALIDATE = /\/T9NuoYa\/(rf\/Main\.swf|(rf\/)?assets\/(modules|moduleUi|ui)\/[^?#]*\.swf|assets\/xmls\/)/;
+    window.fetch = function (input, init) {
+        try {
+            var url = typeof input === "string" ? input : (input && input.url) || String(input);
+            if (REVALIDATE.test(url)) { init = Object.assign({}, init || {}, { cache: "no-cache" }); }
+        } catch (e) {}
+        return NativeFetch.call(window, input, init);
+    };
+
+    // Font: the game asks for device fonts by name (Verdana in ~300 places, 宋体/SimSun, Tahoma, Arial, ...)
+    // and the canvas device-font renderer draws with exactly that family name. Register IBM Plex Sans
+    // (SIL OFL 1.1, @ibm/plex-sans 2.0.0, files in /T9NuoYa/fonts/) under each of those names, and wait
+    // until it is loaded: a glyph drawn before that would be cached in the fallback font.
+    // Courier New (monospace) is left alone. ?font=system keeps the old fonts.
+    var PLEX_ALIASES = ["IBM Plex Sans", "Verdana", "Tahoma", "tohoma", "Arial", "Segoe UI", "宋体", "SimSun",
+        "新宋体", "NSimSun", "黑体", "SimHei", "微软雅黑", "Microsoft YaHei", "Times New Roman", "New time roman",
+        "Georgia", "Comic Sans MS", "Noto Sans", "_sans", "_serif"];
+    function loadPlexFonts() {
+        if (/[?&]font=system/.test(window.location.search) || !window.FontFace || !document.fonts) {
+            return Promise.resolve();
+        }
+        var faces = [];
+        PLEX_ALIASES.forEach(function (name) {
+            [["400", "IBMPlexSans-Regular"], ["700", "IBMPlexSans-Bold"]].forEach(function (w) {
+                try {
+                    var f = new FontFace(name, "url(/T9NuoYa/fonts/" + w[1] + ".woff2) format('woff2')", { weight: w[0] });
+                    document.fonts.add(f);
+                    faces.push(f.load());
+                } catch (e) { console.warn("font alias " + name, e); }
+            });
+        });
+        // Never block the game on a font: give up after 5 s and start with whatever is loaded.
+        return Promise.race([Promise.all(faces), new Promise(function (r) { setTimeout(r, 5000); })])
+            .catch(function (e) { console.warn("IBM Plex Sans failed to load", e); });
+    }
+
+    window.addEventListener("load", function () { loadPlexFonts().then(startGame); });
+    function startGame() {
+        var ruffle = window.RufflePlayer.newest();
+        var player = ruffle.createPlayer();
+        document.getElementById("game").appendChild(player);
+        setStatus("Đang tải loading.swf…");
+        var p = (player.ruffle ? player.ruffle() : player).load({
+            url: BASE + "loading.swf",
+            parameters: flashvars,
+            base: BASE
+        });
+        if (p && p.then) {
+            p.then(function () { setStatus("Đang nạp dữ liệu game, vui lòng chờ…"); },
+                   function (e) { setStatus("Lỗi tải SWF: " + e); console.error(e); });
+        }
+    }
+})();
+</script>
+</body>
+</html>

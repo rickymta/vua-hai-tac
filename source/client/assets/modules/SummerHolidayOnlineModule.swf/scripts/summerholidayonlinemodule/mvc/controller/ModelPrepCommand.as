@@ -1,0 +1,30 @@
+package summerholidayonlinemodule.mvc.controller
+{
+   import org.puremvc.as3.interfaces.ICommand;
+   import org.puremvc.as3.interfaces.INotification;
+   import org.puremvc.as3.patterns.command.SimpleCommand;
+   import summerholidayonlinemodule.mvc.model.DataProxy;
+   import summerholidayonlinemodule.mvc.model.ServiceProxy;
+   
+   public class ModelPrepCommand extends SimpleCommand implements ICommand
+   {
+      
+      public function ModelPrepCommand()
+      {
+         super();
+      }
+      
+      override public function execute(param1:INotification) : void
+      {
+         if(!facade.retrieveProxy(DataProxy.NAME))
+         {
+            facade.registerProxy(new DataProxy());
+         }
+         if(!facade.retrieveProxy(ServiceProxy.NAME))
+         {
+            facade.registerProxy(new ServiceProxy());
+         }
+      }
+   }
+}
+

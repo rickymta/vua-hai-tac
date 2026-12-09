@@ -1,0 +1,373 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 013a1f55..1752ba7c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -62,6 +62,12 @@ version = "0.2.21"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+ 
++[[package]]
++name = "allocator-api2"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c880a97d28a3681c0267bd29cff89621202715b065127cd445fa0f0fe0aa2880"
++
+ [[package]]
+ name = "alsa"
+ version = "0.9.1"
+@@ -2374,7 +2380,7 @@ version = "0.16.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+ dependencies = [
+- "allocator-api2",
++ "allocator-api2 0.2.21",
+  "equivalent",
+  "foldhash",
+ ]
+@@ -2385,7 +2391,7 @@ version = "0.17.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+ dependencies = [
+- "allocator-api2",
++ "allocator-api2 0.2.21",
+  "equivalent",
+  "foldhash",
+ ]
+@@ -5155,6 +5161,7 @@ dependencies = [
+  "serde",
+  "serde-wasm-bindgen",
+  "slotmap",
++ "talc",
+  "thiserror 2.0.21",
+  "tracing",
+  "tracing-log",
+@@ -5949,6 +5956,16 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "talc"
++version = "5.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
++dependencies = [
++ "allocator-api2 0.4.0",
++ "lock_api",
++]
++
+ [[package]]
+ name = "temp-dir"
+ version = "0.2.0"
+diff --git a/web/Cargo.toml b/web/Cargo.toml
+index 3a6b565d..fc281abb 100644
+--- a/web/Cargo.toml
++++ b/web/Cargo.toml
+@@ -18,6 +18,8 @@ crate-type = ["cdylib", "rlib"]
+ 
+ [features]
+ default = ["canvas", "console_error_panic_hook", "webgl", "wgpu-webgl", "webgpu"]
++# VHT: heap statistics for memory investigations (alloc.rs, vht_heap_* exports). Not for production.
++vht_diag = []
+ 
+ # core features
+ avm2_debug = ["ruffle_core/avm2_debug"]
+@@ -60,6 +62,7 @@ rfd = { workspace = true, features = ["file-handle-inner"] }
+ wasm-streams = "0.7.0"
+ futures = { workspace = true }
+ zip = { workspace = true }
++talc = "5.2.0"
+ 
+ [dependencies.ruffle_core]
+ path = "../core"
+diff --git a/web/src/alloc.rs b/web/src/alloc.rs
+new file mode 100644
+index 00000000..d9013329
+--- /dev/null
++++ b/web/src/alloc.rs
+@@ -0,0 +1,250 @@
++//! VHT: global allocator for the WebAssembly build.
++//!
++//! Rust's default wasm allocator (dlmalloc), like talc's stock `WasmGrowAndExtend`, asks
++//! the engine for "just enough" memory each time it runs out (`memory.grow` by a page or
++//! a few). Ruffle's heap keeps growing while a game runs (several MB/s during battle
++//! effects in Vua Hai Tac), so that meant tens of `memory.grow` calls per second; with a
++//! heap of 1-2 GB each call is expensive in Chrome, and profiling showed ~85% of the main
++//! thread inside the allocator's grow path while effects were drawn.
++//!
++//! This source grows the heap in large steps instead: 1/8 of the current memory size,
++//! at least 16 MiB and at most 128 MiB, falling back to the exact size needed when a big
++//! step no longer fits (near the 4 GiB wasm32 limit). New memory is appended to the
++//! previous heap when it is contiguous, as `talc::wasm::WasmGrowAndExtend` does.
++
++use core::alloc::Layout;
++use core::ptr::NonNull;
++use talc::base::binning::Binning;
++use talc::base::Talc;
++use talc::cell::TalcSyncCell;
++use talc::source::Source;
++use talc::wasm::WasmBinning;
++
++#[cfg(target_arch = "wasm32")]
++use core::arch::wasm32::{memory_grow, memory_size};
++
++#[cfg(not(target_arch = "wasm32"))]
++fn memory_grow<const M: u32>(_pages: usize) -> usize {
++    usize::MAX
++}
++#[cfg(not(target_arch = "wasm32"))]
++fn memory_size<const M: u32>() -> usize {
++    0
++}
++
++const PAGE_SIZE: usize = 64 * 1024;
++const MIN_STEP: usize = 16 << 20;
++const MAX_STEP: usize = 128 << 20;
++
++#[derive(Debug, Default)]
++pub struct WasmGrowInChunks {
++    end: Option<NonNull<u8>>,
++}
++
++impl WasmGrowInChunks {
++    pub const fn new() -> Self {
++        Self { end: None }
++    }
++}
++
++// SAFETY: only touches `talc` through the provided reference and never allocates.
++unsafe impl Source for WasmGrowInChunks {
++    fn acquire<B: Binning>(talc: &mut Talc<Self, B>, layout: Layout) -> Result<(), ()> {
++        let required = layout
++            .size()
++            .saturating_add(layout.align())
++            .saturating_add(4 * talc::base::CHUNK_UNIT);
++        let required_pages = required.div_ceil(PAGE_SIZE);
++        let current = memory_size::<0>().saturating_mul(PAGE_SIZE);
++        let step_pages = (current / 8).clamp(MIN_STEP, MAX_STEP) / PAGE_SIZE;
++
++        let mut pages = required_pages.max(step_pages);
++        let mut prev = memory_grow::<0>(pages);
++        if prev == usize::MAX && pages > required_pages {
++            pages = required_pages;
++            prev = memory_grow::<0>(pages);
++        }
++        if prev == usize::MAX {
++            return Err(());
++        }
++
++        let base_addr = prev * PAGE_SIZE;
++        let bytes = pages * PAGE_SIZE;
++        let base = core::ptr::with_exposed_provenance_mut::<u8>(base_addr);
++        let new_end =
++            core::ptr::with_exposed_provenance_mut::<u8>(base_addr.saturating_add(bytes));
++
++        if let Some(old_end) = talc.source.end.take() {
++            if old_end.as_ptr() == base {
++                // SAFETY: [old_end, new_end) was just obtained from memory.grow and directly
++                // follows the heap that ends at old_end.
++                talc.source.end = Some(unsafe { talc.extend(old_end, new_end) });
++                return Ok(());
++            }
++        }
++        // SAFETY: [base, base + bytes) was just obtained from memory.grow and is unused.
++        talc.source.end = unsafe { talc.claim(base, bytes) };
++        Ok(())
++    }
++}
++
++#[cfg(all(not(target_feature = "atomics"), target_family = "wasm", not(feature = "vht_diag")))]
++#[global_allocator]
++static ALLOCATOR: TalcSyncCell<WasmGrowInChunks, WasmBinning> =
++    TalcSyncCell::new_wasm(WasmGrowInChunks::new());
++
++/// `vht_diag` builds: the same allocator, wrapped to keep live-allocation statistics by
++/// size class (bucket i = sizes in [2^(i-1), 2^i)). Read from JavaScript through the raw
++/// wasm exports `vht_heap_bytes(i)` and `vht_heap_count(i)`.
++#[cfg(all(not(target_feature = "atomics"), target_family = "wasm", feature = "vht_diag"))]
++mod diag {
++    use super::WasmGrowInChunks;
++    use core::alloc::{GlobalAlloc, Layout};
++    use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++    use talc::cell::TalcSyncCell;
++    use talc::wasm::WasmBinning;
++    use wasm_bindgen::prelude::*;
++
++    static TALC: TalcSyncCell<WasmGrowInChunks, WasmBinning> =
++        TalcSyncCell::new_wasm(WasmGrowInChunks::new());
++    static BYTES: [AtomicUsize; 33] = [const { AtomicUsize::new(0) }; 33];
++    static COUNT: [AtomicUsize; 33] = [const { AtomicUsize::new(0) }; 33];
++
++    fn bucket(size: usize) -> usize {
++        ((usize::BITS - size.leading_zeros()) as usize).min(32)
++    }
++    fn add(size: usize, ptr: *mut u8) {
++        let b = bucket(size);
++        BYTES[b].fetch_add(size, Relaxed);
++        COUNT[b].fetch_add(1, Relaxed);
++        sample(size, ptr);
++    }
++
++    // Byte-weighted sampling of allocation sites: after every SAMPLE_BYTES allocated bytes
++    // (0 = off), call window.__vhtAllocSample(size), which records a JavaScript stack trace
++    // (it includes the wasm function names). The import takes a plain number, so calling it
++    // never allocates on the Rust side.
++    static SAMPLE_BYTES: AtomicUsize = AtomicUsize::new(0);
++    static SAMPLE_ACC: AtomicUsize = AtomicUsize::new(0);
++
++    #[wasm_bindgen]
++    extern "C" {
++        #[wasm_bindgen(js_namespace = window, js_name = __vhtAllocSample)]
++        fn alloc_sample(size: u32, ptr: u32);
++        #[wasm_bindgen(js_namespace = window, js_name = __vhtFreeSample)]
++        fn free_sample(ptr: u32);
++    }
++
++    fn sample(size: usize, ptr: *mut u8) {
++        let every = SAMPLE_BYTES.load(Relaxed);
++        if every == 0 {
++            return;
++        }
++        let acc = SAMPLE_ACC.load(Relaxed) + size;
++        if acc >= every {
++            SAMPLE_ACC.store(acc % every, Relaxed);
++            if live_insert(ptr as usize) {
++                alloc_sample(size as u32, ptr as usize as u32);
++            }
++        } else {
++            SAMPLE_ACC.store(acc, Relaxed);
++        }
++    }
++
++    #[wasm_bindgen]
++    pub fn vht_heap_sample_every(bytes: u32) {
++        SAMPLE_BYTES.store(bytes as usize, Relaxed);
++    }
++    fn sub(size: usize, ptr: *mut u8) {
++        let b = bucket(size);
++        BYTES[b].fetch_sub(size, Relaxed);
++        COUNT[b].fetch_sub(1, Relaxed);
++        if LIVE_COUNT.load(Relaxed) != 0 && live_remove(ptr as usize) {
++            free_sample(ptr as usize as u32);
++        }
++    }
++
++    // Sampled allocations that are still alive, so JavaScript can tell retained memory from
++    // churn: open-addressing set of pointers (0 = empty, 1 = deleted).
++    const LIVE_CAP: usize = 1 << 17;
++    static LIVE: [AtomicUsize; LIVE_CAP] = [const { AtomicUsize::new(0) }; LIVE_CAP];
++    static LIVE_COUNT: AtomicUsize = AtomicUsize::new(0);
++
++    fn slot(ptr: usize) -> usize {
++        (ptr >> 3).wrapping_mul(0x9E37_79B9) & (LIVE_CAP - 1)
++    }
++    fn live_insert(ptr: usize) -> bool {
++        if LIVE_COUNT.load(Relaxed) >= LIVE_CAP / 2 {
++            return false;
++        }
++        let mut i = slot(ptr);
++        loop {
++            let v = LIVE[i].load(Relaxed);
++            if v == 0 || v == 1 {
++                LIVE[i].store(ptr, Relaxed);
++                LIVE_COUNT.fetch_add(1, Relaxed);
++                return true;
++            }
++            i = (i + 1) & (LIVE_CAP - 1);
++        }
++    }
++    fn live_remove(ptr: usize) -> bool {
++        let mut i = slot(ptr);
++        loop {
++            let v = LIVE[i].load(Relaxed);
++            if v == 0 {
++                return false;
++            }
++            if v == ptr {
++                LIVE[i].store(1, Relaxed);
++                LIVE_COUNT.fetch_sub(1, Relaxed);
++                return true;
++            }
++            i = (i + 1) & (LIVE_CAP - 1);
++        }
++    }
++
++    pub struct Diag;
++
++    unsafe impl GlobalAlloc for Diag {
++        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
++            let p = unsafe { TALC.alloc(layout) };
++            if !p.is_null() {
++                add(layout.size(), p);
++            }
++            p
++        }
++        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
++            let p = unsafe { TALC.alloc_zeroed(layout) };
++            if !p.is_null() {
++                add(layout.size(), p);
++            }
++            p
++        }
++        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
++            sub(layout.size(), ptr);
++            unsafe { TALC.dealloc(ptr, layout) }
++        }
++        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
++            let p = unsafe { TALC.realloc(ptr, layout, new_size) };
++            if !p.is_null() {
++                sub(layout.size(), ptr);
++                add(new_size, p);
++            }
++            p
++        }
++    }
++
++    #[global_allocator]
++    static ALLOCATOR: Diag = Diag;
++
++    #[wasm_bindgen]
++    pub fn vht_heap_bytes(i: u32) -> f64 {
++        BYTES.get(i as usize).map_or(0.0, |a| a.load(Relaxed) as f64)
++    }
++
++    #[wasm_bindgen]
++    pub fn vht_heap_count(i: u32) -> f64 {
++        COUNT.get(i as usize).map_or(0.0, |a| a.load(Relaxed) as f64)
++    }
++}
+diff --git a/web/src/lib.rs b/web/src/lib.rs
+index b2e5d037..0365c973 100644
+--- a/web/src/lib.rs
++++ b/web/src/lib.rs
+@@ -1,6 +1,8 @@
+ #![deny(clippy::unwrap_used)]
+ 
+ //! Ruffle web frontend.
++// VHT: global allocator that grows WebAssembly memory in large steps (see alloc.rs).
++mod alloc;
+ mod audio;
+ mod builder;
+ mod external_interface;
+@@ -1243,12 +1245,22 @@ impl RuffleHandle {
+                 });
+             }
+ 
++            let vht_t0 = js_sys::Date::now();
+             core.tick(FloatDuration::from_millis(dt));
++            let vht_t1 = js_sys::Date::now();
+ 
+             // Render if the core signals a new frame, or if we resized.
+             if core.needs_render() || new_dimensions.is_some() {
+                 core.render();
+             }
++            let vht_t2 = js_sys::Date::now();
++            let render_ms = vht_t2 - vht_t1;
++            if render_ms > 30.0 {
++                tracing::info!(
++                    "VHT RENDER {render_ms:.0} ms (tick {:.0} ms)",
++                    vht_t1 - vht_t0
++                );
++            }
+         });
+     }
+ 

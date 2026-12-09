@@ -1,0 +1,71 @@
+package expeditionWord.view
+{
+   import flash.display.Sprite;
+   import flash.events.MouseEvent;
+   import flash.text.TextFormat;
+   import game.manager.UIManager;
+   import game.manager.XmlManager;
+   import mmo.ui.control.UISkin;
+   import mmo.ui.control.button.Button;
+   import mmo.ui.control.label.Label;
+   import mmo.ui.control.scrollPane.ScrollPane;
+   import mmo.ui.control.window.PopUpWindow;
+   import util.Globalization;
+   
+   public class ExpeditionWordHelpWin extends PopUpWindow
+   {
+      
+      public static const NAME:String = "ExpeditionWordHelpWin";
+      
+      public static const WIDTH:int = 463;
+      
+      public static const HEIGHT:int = 376;
+      
+      private var _confrimBtn:Button;
+      
+      public function ExpeditionWordHelpWin()
+      {
+         super(WIDTH,HEIGHT);
+         this.isLive = false;
+         var _loc1_:UISkin = UIManager.getUISkin("pane_bg_light");
+         _loc1_.setSize(446,292);
+         _loc1_.x = 8;
+         _loc1_.y = 34;
+         this.addChild(_loc1_);
+         var _loc2_:ScrollPane = new ScrollPane(448,272);
+         _loc2_.y = 42;
+         this.addChild(_loc2_);
+         var _loc3_:Sprite = new Sprite();
+         _loc3_.x = -8;
+         _loc2_.addToPane(_loc3_);
+         var _loc4_:TextFormat = new TextFormat("Verdana",12,16772489);
+         _loc4_.leading = 4;
+         var _loc5_:Label = new Label("",_loc4_);
+         _loc5_.x = 36;
+         _loc5_.width = 390;
+         _loc5_.wordWrap = true;
+         _loc5_.mouseEnabled = false;
+         _loc5_.multiline = true;
+         var _loc6_:XML = XmlManager.strongWorldXml.children()[0];
+         var _loc7_:String = _loc6_.@help.toString();
+         _loc5_.text = decodeURIComponent(_loc7_.replace(/\\n/g,"\n"));
+         _loc3_.addChild(_loc5_);
+         this._confrimBtn = new Button(Globalization.queding,null,75,UIManager.getMultiUISkin("button_big"));
+         this._confrimBtn.x = WIDTH - this._confrimBtn.width >> 1;
+         this._confrimBtn.y = HEIGHT - 45;
+         this.addChild(this._confrimBtn);
+         this._confrimBtn.addEventListener(MouseEvent.CLICK,this.onMouseClickHandler);
+      }
+      
+      private function onMouseClickHandler(param1:MouseEvent) : void
+      {
+         this.close();
+      }
+      
+      override public function get posHeight() : Number
+      {
+         return HEIGHT;
+      }
+   }
+}
+

@@ -1,0 +1,285 @@
+package rollprestige.mediator
+{
+   import flash.events.Event;
+   import flash.events.MouseEvent;
+   import flash.events.TextEvent;
+   import flash.geom.Point;
+   import flash.utils.setTimeout;
+   import game.data.MainData;
+   import game.data.PirateMediator;
+   import game.data.closeNoticeData.CloseNoticeFuncNode;
+   import game.manager.XmlManager;
+   import game.mvc.NoticeConst;
+   import game.mvc.module.ModuleManager;
+   import game.mvc.module.ModuleName;
+   import game.mvc.module.ModuleParams;
+   import mmo.Core;
+   import mmo.ui.control.PopUpCenter;
+   import mmo.ui.control.button.SwitchButton;
+   import mmo.ui.control.window.ConfirmSwitchShowWindow;
+   import mmo.ui.event.ButtonEvent;
+   import mx.utils.StringUtil;
+   import org.puremvc.as3.interfaces.INotification;
+   import rollprestige.proxy.RollPrestigeProxy;
+   import rollprestige.view.RollPrestigeHelpWindow;
+   import rollprestige.view.RollPrestigeWindow;
+   import util.Globalization;
+   import util.openModule;
+   
+   public class RollPrestigeMediator extends PirateMediator
+   {
+      
+      public static const NAME:String = "RollPrestigeMediator";
+      
+      private var _ui:RollPrestigeWindow;
+      
+      public function RollPrestigeMediator(param1:String = null, param2:Object = null)
+      {
+         super(param1,param2);
+         this._ui = param2 as RollPrestigeWindow;
+         this._ui.showHander = this.showHander;
+         this._ui.btnGo.addEventListener(MouseEvent.CLICK,this.onGo);
+         this._ui.btnImmediate.addEventListener(MouseEvent.CLICK,this.onImmediate);
+         this._ui.batchBtn.addEventListener(MouseEvent.CLICK,this.onBatchBtn);
+         this._ui.helpBtn.addEventListener(MouseEvent.CLICK,this.onHelp);
+         this._ui.addEventListener("RollPrestigeTurnEnd",this.onStart2);
+         this._ui.addEventListener("AddEffectEnd",this.onAddEffectEnd);
+      }
+      
+      protected function onAddEffectEnd(param1:Event) : void
+      {
+         MainData.getInstance().userData.prestige_num = this.proxy.tempPrestige;
+      }
+      
+      protected function onHelp(param1:MouseEvent) : void
+      {
+         PopUpCenter.addPopUp(RollPrestigeHelpWindow.NAME,new RollPrestigeHelpWindow(),true,true);
+      }
+      
+      protected function get proxy() : RollPrestigeProxy
+      {
+         return facade.retrieveProxy(RollPrestigeProxy.NAME) as RollPrestigeProxy;
+      }
+      
+      private function resetIndex(param1:int, param2:int, param3:int, param4:Boolean = false, param5:Boolean = false) : void
+      {
+         this.proxy.freeTimes = param1;
+         this.proxy.rouletteIndex = param3;
+         this.proxy.goldTimes = param2;
+         this.proxy.useFree = param5;
+         this._ui.freeTimes.text = StringUtil.substitute(Globalization.getString("rollprestige.6"),param1);
+         this._ui.goldTimes.text = StringUtil.substitute(Globalization.getString("rollprestige.7"),param2);
+         if(this.proxy.rouletteIndex >= 0)
+         {
+            this._ui.endTurn(360 / 8 * this.proxy.rouletteIndex,param4);
+         }
+         else
+         {
+            this._ui.endTurn(0,param4);
+         }
+         this._ui.batchBtn.enabled = true;
+         this._ui.btnGo.enabled = true;
+      }
+      
+      protected function onBatchBtn(param1:MouseEvent) : void
+      {
+         var _loc2_:Point = new Point(Core.stgW >> 1,Core.stgH >> 1);
+         if(this.proxy.goldTimes + this.proxy.freeTimes == 0)
+         {
+            sendNotification(NoticeConst.POP_TEXT_TIPS,{
+               "text":Globalization.getString("rollprestige.37"),
+               "point":_loc2_
+            });
+            return;
+         }
+         openModule("RollPrestigeBatchWindow",true,null,true,true);
+      }
+      
+      protected function onImmediate(param1:MouseEvent) : void
+      {
+         this._ui.playEffect(6);
+         this._ui.endTurn(360 / 8 * 1);
+      }
+      
+      protected function onGo(param1:MouseEvent) : void
+      {
+         var gold:int;
+         var pop:ConfirmSwitchShowWindow = null;
+         var dt:Array = null;
+         var _check:Function = null;
+         var event:MouseEvent = param1;
+         _check = function():void
+         {
+            dt = MainData.getInstance().closeGoldNoticeData.setCloseGoldNotic(CloseNoticeFuncNode.NODE_PRESTIGE_PLATE,(pop.cbAlertAgain as SwitchButton).isCheck);
+            sendNotification(NoticeConst.CS_SET_COSTNOTICE,dt);
+         };
+         var doGo:Function = function():void
+         {
+            _ui.beginTurn();
+            _ui.btnGo.enabled = false;
+            _ui.batchBtn.enabled = false;
+            sendNotification(NoticeConst.CS_ROLL_PRESTIGE_START);
+         };
+         var np:Point = new Point(Core.stgW >> 1,Core.stgH >> 1);
+         if(this.proxy.reachmaxlevel)
+         {
+            sendNotification(NoticeConst.POP_TEXT_TIPS,{
+               "text":Globalization.getString("rollprestige.25"),
+               "point":np
+            });
+            return;
+         }
+         if(this.proxy.freeTimes == 0 && this.proxy.goldTimes == 0)
+         {
+            sendNotification(NoticeConst.POP_TEXT_TIPS,{
+               "text":Globalization.getString("rollprestige.21"),
+               "point":np
+            });
+            return;
+         }
+         gold = int(XmlManager.prestigeRoulette.elements()[0].@gold);
+         if(this.proxy.freeTimes == 0 && MainData.getInstance().userData.gold_num < gold)
+         {
+            sendNotification(NoticeConst.POP_TEXT_TIPS,{
+               "text":StringUtil.substitute(Globalization.getString("rollprestige.20"),gold),
+               "point":np
+            });
+            return;
+         }
+         if(this.proxy.freeTimes == 0 && !MainData.getInstance().closeGoldNoticeData.isCloseGoldNotice(CloseNoticeFuncNode.NODE_PRESTIGE_PLATE))
+         {
+            pop = PopUpCenter.confirmSwitchShowWin(this._ui,"RollPrestige",StringUtil.substitute(Globalization.getString("rollprestige.30"),gold),function():void
+            {
+               doGo();
+            },null,0,true);
+            (pop.cbAlertAgain as SwitchButton).addEventListener(ButtonEvent.Button_Update,_check);
+         }
+         else
+         {
+            doGo();
+         }
+      }
+      
+      protected function onChange(param1:TextEvent) : void
+      {
+      }
+      
+      private function showHander(param1:* = null) : void
+      {
+         sendNotification(NoticeConst.CS_ROLL_PRESTIGE_GET_INIT_INFO);
+         this.proxy.tempPrestige = MainData.getInstance().userData.prestige_num;
+      }
+      
+      override public function handleNotification(param1:INotification) : void
+      {
+         var index:int = 0;
+         var notification:INotification = param1;
+         switch(notification.getName())
+         {
+            case NoticeConst.RE_ROLL_PRESTIGE_GET_INIT_INFO:
+               this.resetIndex(notification.getBody().freecount,notification.getBody().count,notification.getBody().areaid - 1,notification.getBody().usefree,true);
+               if(this.proxy.rouletteIndex >= 0)
+               {
+                  this.showTake();
+               }
+               break;
+            case NoticeConst.RE_ROLL_PRESTIGE_START:
+               setTimeout(this.onStart,200,notification.getBody());
+               break;
+            case NoticeConst.RE_ROLL_PRESTIGE_RECIEVE_EXP:
+               index = this.proxy.rouletteIndex;
+               this.resetIndex(this.proxy.freeTimes,this.proxy.goldTimes,-1,true,this.proxy.useFree);
+               if(ModuleManager.instance.chkModuleIsOpen(ModuleName.ROLL_PRESTIGE_TAKE_WINDOW))
+               {
+                  sendNotification(NoticeConst.HANDLE_MODULE,new ModuleParams(ModuleName.ROLL_PRESTIGE_TAKE_WINDOW,ModuleParams.act_Close));
+               }
+               setTimeout(function():void
+               {
+                  _ui.playEffect(index);
+               },100);
+               break;
+            case NoticeConst.RE_ROLL_PRESTIGE_BATCH:
+               this.resetIndex(this.proxy.freeTimes,this.proxy.goldTimes,0,true);
+               setTimeout(function():void
+               {
+                  _ui.playEffect();
+               },100);
+               break;
+            case NoticeConst.ROLL_PRESTIGE_DO_TAKE:
+               this.takeByTimes(int(notification.getBody()));
+         }
+      }
+      
+      private function takeByTimes(param1:int) : void
+      {
+         var pop:ConfirmSwitchShowWindow = null;
+         var dt:Array = null;
+         var _check:Function = null;
+         var times:int = param1;
+         _check = function():void
+         {
+            dt = MainData.getInstance().closeGoldNoticeData.setCloseGoldNotic(CloseNoticeFuncNode.NODE_PRESTIGE_PLATE,(pop.cbAlertAgain as SwitchButton).isCheck);
+            sendNotification(NoticeConst.CS_SET_COSTNOTICE,dt);
+         };
+         var np:Point = new Point(Core.stgW >> 1,Core.stgH >> 1);
+         var str:String = XmlManager.prestigeRoulette.elements()[0].@timesGold.toString();
+         var arr:Array = str.split(",");
+         var gold:int = int(arr[times].split("|")[1]);
+         if(!this.proxy.useFree && MainData.getInstance().userData.gold_num < gold)
+         {
+            sendNotification(NoticeConst.POP_TEXT_TIPS,{
+               "text":StringUtil.substitute(Globalization.getString("experienceplate.20"),gold),
+               "point":np
+            });
+            return;
+         }
+         if(times != 0 && !MainData.getInstance().closeGoldNoticeData.isCloseGoldNotice(CloseNoticeFuncNode.NODE_PRESTIGE_PLATE))
+         {
+            pop = PopUpCenter.confirmSwitchShowWin(this._ui,"ROLL_PRESTIGE_RECIEVE",StringUtil.substitute(Globalization.getString("experienceplate.22"),gold),function():void
+            {
+               sendNotification(NoticeConst.CS_ROLL_PRESTIGE_RECIEVE_EXP,times);
+            },null,0,true);
+            (pop.cbAlertAgain as SwitchButton).addEventListener(ButtonEvent.Button_Update,_check);
+         }
+         else
+         {
+            sendNotification(NoticeConst.CS_ROLL_PRESTIGE_RECIEVE_EXP,times);
+         }
+      }
+      
+      private function onStart(param1:Object) : void
+      {
+         this.proxy.freeTimes = param1.freecount;
+         this.proxy.goldTimes = param1.count;
+         this.proxy.rouletteIndex = param1.areaid - 1;
+         this.proxy.useFree = param1.usefree;
+         this._ui.endTurn(360 / 8 * this.proxy.rouletteIndex,false);
+      }
+      
+      private function onStart2(param1:Event) : void
+      {
+         this.resetIndex(this.proxy.freeTimes,this.proxy.goldTimes,this.proxy.rouletteIndex,true);
+         this.showTake();
+      }
+      
+      private function showTake() : void
+      {
+         var _loc1_:Array = XmlManager.prestigeRoulette.elements()[0].@prestige.toString().split("|");
+         var _loc2_:int = int(_loc1_[this.proxy.rouletteIndex]);
+         openModule(ModuleName.ROLL_PRESTIGE_TAKE_WINDOW,true,{"exp":_loc2_},true,true);
+      }
+      
+      override public function listNotificationInterests() : Array
+      {
+         return [NoticeConst.RE_ROLL_PRESTIGE_GET_INIT_INFO,NoticeConst.RE_ROLL_PRESTIGE_START,NoticeConst.RE_ROLL_PRESTIGE_BATCH,NoticeConst.RE_ROLL_PRESTIGE_RECIEVE_EXP,NoticeConst.ROLL_PRESTIGE_DO_TAKE];
+      }
+      
+      override public function onRemove() : void
+      {
+         this._ui = null;
+         MainData.getInstance().userData.prestige_num = this.proxy.tempPrestige;
+         super.onRemove();
+      }
+   }
+}
+

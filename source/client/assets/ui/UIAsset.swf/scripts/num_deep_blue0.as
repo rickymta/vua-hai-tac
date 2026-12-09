@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.BitmapData;
+   
+   [Embed(source="/_assets/454_num_deep_blue0.png")]
+   public dynamic class num_deep_blue0 extends BitmapData
+   {
+      
+      public function num_deep_blue0(param1:int = 21, param2:int = 19)
+      {
+         super(param1,param2);
+      }
+   }
+}
+

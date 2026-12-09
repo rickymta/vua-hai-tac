@@ -1,0 +1,68 @@
+diff --git a/core/src/player.rs b/core/src/player.rs
+index eec2efbe..6213abc9 100644
+--- a/core/src/player.rs
++++ b/core/src/player.rs
+@@ -574,6 +574,7 @@ impl Player {
+ 
+         let max_frames_per_tick = self.max_frames_per_tick();
+         let mut frame = 0;
++        let vht_t0 = Instant::now();
+ 
+         while frame < max_frames_per_tick
+             && self.frame_accumulator + early_frame_tolerance >= frame_duration
+@@ -625,14 +626,30 @@ impl Player {
+         });
+         self.frame_accumulator += FloatDuration::from_secs(audio_skew);
+ 
++        let vht_t1 = Instant::now();
+         self.update_sockets();
+         self.update_net_connections();
+         self.update_workers();
++        let vht_t2 = Instant::now();
+         self.update_timers(dt);
++        let vht_t3 = Instant::now();
+         self.update(|context| {
+             StreamManager::tick(context, dt);
+         });
+         self.audio.tick();
++        let vht_t4 = Instant::now();
++        let ms = |a: Instant, b: Instant| (b - a).as_secs_f64() * 1000.0;
++        if ms(vht_t0, vht_t4) > 30.0 {
++            tracing::info!(
++                "VHT TICK {:.0} ms: frames {} x {:.0} ms, sockets+net {:.0}, timers {:.0}, streams {:.0}",
++                ms(vht_t0, vht_t4),
++                frame,
++                ms(vht_t0, vht_t1),
++                ms(vht_t1, vht_t2),
++                ms(vht_t2, vht_t3),
++                ms(vht_t3, vht_t4)
++            );
++        }
+     }
+ 
+     pub fn time_til_next_timer(&self) -> Option<f64> {
+@@ -2422,8 +2439,22 @@ impl Player {
+         });
+         self.update_mouse_state(EnumSet::empty(), false, &mut false);
+ 
+-        // GC
+-        self.gc_arena.borrow_mut().collect_debt();
++        // GC (VHT: timed; a slow collection is logged at info level, shown with ?debug=1)
++        {
++            let mut arena = self.gc_arena.borrow_mut();
++            let debt = arena.metrics().allocation_debt();
++            let phase = arena.collection_phase();
++            let t = Instant::now();
++            arena.collect_debt();
++            let ms = t.elapsed().as_secs_f64() * 1000.0;
++            if ms > 20.0 {
++                tracing::info!(
++                    "VHT GC {ms:.0} ms debt {debt:.0} {phase:?} -> {:?} total_gcs {}",
++                    arena.collection_phase(),
++                    arena.metrics().total_gc_count()
++                );
++            }
++        }
+ 
+         rval
+     }

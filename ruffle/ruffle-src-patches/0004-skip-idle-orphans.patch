@@ -1,0 +1,296 @@
+diff --git a/core/src/display_object.rs b/core/src/display_object.rs
+index c2b2827d..81dde3c6 100644
+--- a/core/src/display_object.rs
++++ b/core/src/display_object.rs
+@@ -690,6 +690,14 @@ impl<'gc> DisplayObjectBase<'gc> {
+         self.contains_flag(DisplayObjectFlags::AVM1_PENDING_REMOVAL)
+     }
+ 
++    pub fn vht_idle(&self) -> bool {
++        self.contains_flag(DisplayObjectFlags::VHT_IDLE)
++    }
++
++    pub fn set_vht_idle(&self, value: bool) {
++        self.set_flag(DisplayObjectFlags::VHT_IDLE, value);
++    }
++
+     pub fn should_skip_next_enter_frame(&self) -> bool {
+         self.contains_flag(DisplayObjectFlags::SKIP_NEXT_ENTER_FRAME)
+     }
+@@ -1957,6 +1965,11 @@ pub trait TDisplayObject<'gc>:
+         let had_parent = self.parent().is_some();
+         let write = Gc::write(context.gc(), self.base());
+         DisplayObjectBase::set_parent_ignoring_orphan_list(write, parent);
++        // VHT: a new child can bring frame work into an idle orphan's subtree.
++        self.base().set_vht_idle(false);
++        if let Some(parent) = parent {
++            vht_mark_active(parent);
++        }
+         let parent_removed = had_parent && parent.is_none();
+ 
+         if parent_removed {
+@@ -3060,6 +3073,11 @@ bitflags! {
+         /// events before removing it. Removing it again with these methods in
+         /// the meantime throws an error.
+         const BEING_REMOVED_BY_AVM2   = 1 << 17;
++
++        /// VHT: set on an AVM2 orphan whose whole subtree was found to have no frame work
++        /// (nothing playing, constructed, no pending frame scripts or queued tags), so the
++        /// per-frame orphan phases skip it. Cleared by `vht_mark_active`.
++        const VHT_IDLE                = 1 << 18;
+     }
+ }
+ 
+@@ -3303,3 +3321,62 @@ impl<'gc> DisplayObjectWeak<'gc> {
+         }
+     }
+ }
++
++/// VHT: `obj` (or something below it) may have frame work again: clear the idle mark of
++/// `obj` and all its ancestors, so an idle orphan at the root is processed again.
++pub fn vht_mark_active(obj: DisplayObject<'_>) {
++    let mut current = Some(obj);
++    while let Some(o) = current {
++        o.base().set_vht_idle(false);
++        current = o.parent();
++    }
++}
++
++/// VHT: whether running the frame phases (enter, construct, frame scripts) on this subtree
++/// would do nothing. Unknown kinds of objects count as busy.
++pub fn vht_subtree_idle(obj: DisplayObject<'_>) -> bool {
++    vht_busy_reason(obj).is_none()
++}
++
++/// VHT: why `vht_subtree_idle` is false for this subtree (the first busy object found).
++pub fn vht_busy_reason(obj: DisplayObject<'_>) -> Option<&'static str> {
++    // Only containers act on SKIP_NEXT_ENTER_FRAME; MovieClip::enter_frame also sets it on
++    // leaves (shapes, text, bitmaps), whose no-op enter_frame never clears it.
++    let is_container = matches!(
++        obj,
++        DisplayObject::MovieClip(_) | DisplayObject::LoaderDisplay(_)
++    );
++    if is_container && obj.base().should_skip_next_enter_frame() {
++        return Some("skip_enter");
++    }
++    match obj {
++        DisplayObject::MovieClip(mc) => {
++            if let Some(reason) = mc.vht_busy_reason() {
++                return Some(reason);
++            }
++        }
++        DisplayObject::LoaderDisplay(_) => {
++            if obj.object2().is_none() {
++                return Some("loader_unconstructed");
++            }
++        }
++        DisplayObject::Graphic(_)
++        | DisplayObject::MorphShape(_)
++        | DisplayObject::Text(_)
++        | DisplayObject::EditText(_) => {
++            return obj.object2().is_none().then_some("unconstructed");
++        }
++        DisplayObject::Bitmap(_) => return None,
++        DisplayObject::Avm2Button(_) => return Some("button"),
++        DisplayObject::Video(_) => return Some("video"),
++        _ => return Some("other"),
++    }
++    if let Some(container) = obj.as_container() {
++        for child in container.iter_render_list() {
++            if let Some(reason) = vht_busy_reason(child) {
++                return Some(reason);
++            }
++        }
++    }
++    None
++}
+diff --git a/core/src/display_object/movie_clip.rs b/core/src/display_object/movie_clip.rs
+index e34c9311..5e43b0c9 100644
+--- a/core/src/display_object/movie_clip.rs
++++ b/core/src/display_object/movie_clip.rs
+@@ -876,9 +876,44 @@ impl<'gc> MovieClip<'gc> {
+     }
+ 
+     pub fn play(self) {
++        crate::display_object::vht_mark_active(self.into());
+         self.0.play()
+     }
+ 
++    /// VHT: why this clip itself has frame work, if it has any (see `vht_busy_reason`).
++    pub fn vht_busy_reason(self) -> Option<&'static str> {
++        if !self.movie().is_action_script_3() {
++            return Some("avm1");
++        }
++        if self.playing() {
++            return Some("playing");
++        }
++        if self.0.object2.get().is_none() {
++            return Some("mc_unconstructed");
++        }
++        if !self.initialized() {
++            return Some("uninitialized");
++        }
++        if self.is_executing_avm2_frame_script() {
++            return Some("executing");
++        }
++        if self.0.queued_goto.get().is_some() {
++            return Some("queued_goto");
++        }
++        if !self.0.queued_tags.borrow().is_empty() {
++            return Some("queued_tags");
++        }
++        let current = self.current_frame();
++        let last = self.last_queued_script_frame();
++        if self.has_frame_script(current) && last != Some(current) {
++            return Some("frame_script");
++        }
++        if self.has_pending_script() && last != Some(self.0.queued_script_frame.get()) {
++            return Some("pending_script");
++        }
++        None
++    }
++
+     pub fn prev_frame(self, context: &mut UpdateContext<'gc>) {
+         if self.current_frame() > 1 {
+             let goto_info = GotoInfo {
+@@ -924,6 +959,7 @@ impl<'gc> MovieClip<'gc> {
+     /// This is treated as an 'explicit' goto: frame scripts and other frame
+     /// lifecycle events will be retriggered.
+     pub fn goto_frame(self, context: &mut UpdateContext<'gc>, goto_info: GotoInfo) {
++        crate::display_object::vht_mark_active(self.into());
+         // Clamp frame number in bounds.
+         let goto_info = GotoInfo {
+             frame: goto_info.frame.max(1),
+@@ -982,6 +1018,7 @@ impl<'gc> MovieClip<'gc> {
+     ///
+     /// In AVM1, no-op gotos have no effects, so this does nothing.
+     fn no_op_goto(self, context: &mut UpdateContext<'gc>) {
++        crate::display_object::vht_mark_active(self.into());
+         if self.movie().is_action_script_3() {
+             // Despite not running, the goto still overwrites the currently enqueued frame.
+             self.0.queued_goto.set(None);
+@@ -1670,6 +1707,7 @@ impl<'gc> MovieClip<'gc> {
+     }
+ 
+     fn run_goto(mut self, context: &mut UpdateContext<'gc>, frame: FrameNumber, is_implicit: bool) {
++        crate::display_object::vht_mark_active(self.into());
+         if cfg!(feature = "timeline_debug") {
+             tracing::debug!(
+                 "[{}]: {} from frame {} to frame {}",
+@@ -2172,6 +2210,7 @@ impl<'gc> MovieClip<'gc> {
+         callable: Option<Avm2Object<'gc>>,
+         context: &mut UpdateContext<'gc>,
+     ) {
++        crate::display_object::vht_mark_active(self.into());
+         let current_frame = self.current_frame();
+ 
+         let write = unlock!(Gc::write(context.gc(), self.0), MovieClipData, cell);
+diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
+index 560f0c77..4e5e29ea 100644
+--- a/core/src/frame_lifecycle.rs
++++ b/core/src/frame_lifecycle.rs
+@@ -103,6 +103,8 @@ pub fn run_all_phases_avm2(context: &mut UpdateContext<'_>) {
+     // The correct time to run context3DCreated events seems to be here
+     stage.check_requested_context3ds(context);
+ 
++    context.orphan_manager.vht_update_idle(context.gc());
++
+     // We cannot easily remove dead `GcWeak` instances from the orphan list
+     // inside `each_orphan_movie`, since the callback may modify the orphan list.
+     // Instead, we do one cleanup at the end of the frame.
+diff --git a/core/src/orphan_manager.rs b/core/src/orphan_manager.rs
+index 432b31c3..e2904d3d 100644
+--- a/core/src/orphan_manager.rs
++++ b/core/src/orphan_manager.rs
+@@ -31,6 +31,7 @@ impl<'gc> OrphanManager<'gc> {
+     /// behavior. This should not be called manually - `movie_clip` will
+     /// call it when necessary.
+     pub fn add_orphan_obj(&mut self, dobj: DisplayObject<'gc>) {
++        dobj.base().set_vht_idle(false);
+         // Note: comparing pointers is correct because GcWeak keeps its allocation alive,
+         // so the pointers can't overlap by accident.
+         if self
+@@ -54,15 +55,83 @@ impl<'gc> OrphanManager<'gc> {
+ 
+         for orphan in orphan_objs.iter() {
+             if let Some(dobj) = valid_orphan(*orphan, context.gc()) {
++                // VHT: skip orphans whose subtree has no frame work (see `vht_update_idle`).
++                if dobj.base().vht_idle() {
++                    continue;
++                }
+                 f(dobj, context);
+             }
+         }
+     }
+ 
++    /// VHT: games such as Vua Hai Tac keep hundreds to thousands of removed UI objects alive
++    /// (their list only grows during play), and running the frame phases over all of them
++    /// every frame and on every AS3 goto made frames take tens to hundreds of milliseconds.
++    /// Called once per frame: mark the orphans that currently have no frame work, so
++    /// `each_orphan_obj` skips them until something wakes them up (`vht_mark_active`: play,
++    /// goto, frame script registration, a new child).
++    pub fn vht_update_idle(&self, mc: &Mutation<'gc>) {
++        for orphan in self.orphans.iter() {
++            if let Some(dobj) = valid_orphan(*orphan, mc)
++                && !dobj.base().vht_idle()
++                && crate::display_object::vht_subtree_idle(dobj)
++            {
++                dobj.base().set_vht_idle(true);
++            }
++        }
++    }
++
+     /// Called at the end of `run_all_phases_avm2` - removes any movies
+     /// that have been garbage collected, or are no longer orphans
+     /// (they've since acquired a parent).
+     pub fn cleanup_dead_orphans(&mut self, mc: &Mutation<'gc>) {
++        // VHT diagnostics: report the orphan count every 300 frames (info level, ?debug=1).
++        static VHT_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++        if VHT_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 300 == 0
++            && tracing::enabled!(tracing::Level::INFO)
++        {
++            use crate::avm2::TObject as _;
++            use crate::display_object::TDisplayObjectContainer as _;
++            let mut alive = 0;
++            let mut idle = 0;
++            let mut reasons: std::collections::HashMap<&'static str, usize> = Default::default();
++            let mut by_class: std::collections::HashMap<String, (usize, usize, usize)> =
++                Default::default();
++            for d in self.orphans.iter() {
++                if let Some(dobj) = valid_orphan(*d, mc) {
++                    alive += 1;
++                    idle += dobj.base().vht_idle() as usize;
++                    if let Some(r) = crate::display_object::vht_busy_reason(dobj) {
++                        *reasons.entry(r).or_default() += 1;
++                    }
++                    let class = dobj
++                        .object2()
++                        .map(|o| o.instance_class().name().local_name().to_string())
++                        .unwrap_or_else(|| "-".to_string());
++                    let children = dobj.as_container().map_or(0, |c| c.num_children());
++                    let playing = dobj.as_movie_clip().is_some_and(|m| m.playing()) as usize;
++                    let e = by_class.entry(class).or_default();
++                    e.0 += 1;
++                    e.1 += children;
++                    e.2 += playing;
++                }
++            }
++            let mut top: Vec<_> = by_class.into_iter().collect();
++            top.sort_by(|a, b| b.1.0.cmp(&a.1.0));
++            let top: Vec<String> = top
++                .iter()
++                .take(10)
++                .map(|(c, (n, ch, pl))| format!("{c}:{n}(ch{ch},pl{pl})"))
++                .collect();
++            tracing::info!(
++                "VHT ORPHANS {} listed, {} alive, {} idle, busy {:?}: {}",
++                self.orphans.len(),
++                alive,
++                idle,
++                reasons,
++                top.join(" ")
++            );
++        }
+         self.orphans_mut().retain(|d| {
+             if let Some(dobj) = valid_orphan(*d, mc) {
+                 // All clips that become orphaned (have their parent removed, or start out with no parent)

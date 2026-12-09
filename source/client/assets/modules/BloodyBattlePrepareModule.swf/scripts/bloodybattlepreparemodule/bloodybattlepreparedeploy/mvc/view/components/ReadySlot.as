@@ -1,0 +1,53 @@
+package bloodybattlepreparemodule.bloodybattlepreparedeploy.mvc.view.components
+{
+   import game.data.group.HeroDetailData;
+   import game.drag.DragManager;
+   import game.drag.DragSprite;
+   import game.drag.IDropable;
+   import game.mvc.AppFacade;
+   import game.mvc.NoticeConst;
+   
+   public class ReadySlot extends PersonSlot
+   {
+      
+      public function ReadySlot()
+      {
+         super();
+      }
+      
+      override public function dragHandler(param1:String, param2:DragSprite, param3:IDropable) : void
+      {
+         var _loc4_:PersonSlot = null;
+         var _loc5_:HeroDetailData = null;
+         switch(param1)
+         {
+            case DragManager.DROP:
+               if(dragable && _receiveDrag)
+               {
+                  _loc4_ = param2.sourceSp as PersonSlot;
+                  _loc5_ = _loc4_.hero as HeroDetailData;
+                  if((this.hero == null || this.hero.hid != _loc5_.hid) && _loc4_.numChildren == 3)
+                  {
+                     if(this.hero)
+                     {
+                        AppFacade.instance.sendNotification(NoticeConst.BLOODY_BATTLE_MY_READY_HERO,[false,this.hero]);
+                        clearInfo();
+                     }
+                     setItem(_loc5_,true,true,true);
+                     AppFacade.instance.sendNotification(NoticeConst.BLOODY_BATTLE_MY_READY_HERO,[true,_loc5_]);
+                  }
+               }
+               param2.sourceSp.dragOver();
+               param2.dragOver();
+         }
+      }
+      
+      override public function dragOver() : void
+      {
+         super.dragOver();
+         AppFacade.instance.sendNotification(NoticeConst.BLOODY_BATTLE_MY_READY_HERO,[false,this.hero]);
+         clearInfo();
+      }
+   }
+}
+

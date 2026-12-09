@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.MovieClip;
+   
+   [Embed(source="/_assets/assets.swf", symbol="symbol39")]
+   public dynamic class S023_shan extends MovieClip
+   {
+      
+      public function S023_shan()
+      {
+         super();
+      }
+   }
+}
+

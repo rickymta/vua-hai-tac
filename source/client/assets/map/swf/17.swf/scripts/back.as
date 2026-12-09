@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.BitmapData;
+   
+   [Embed(source="/_assets/2_back.png")]
+   public dynamic class back extends BitmapData
+   {
+      
+      public function back(param1:int = 2000, param2:int = 600)
+      {
+         super(param1,param2);
+      }
+   }
+}
+

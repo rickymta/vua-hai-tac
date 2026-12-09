@@ -1,0 +1,119 @@
+CREATE TABLE IF NOT EXISTS `t_task_0` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_1` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_2` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_3` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_4` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_5` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_6` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_7` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_8` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_9` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_10` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_11` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_12` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_13` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_14` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_15` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_16` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_17` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_18` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_19` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_20` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_21` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_22` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_23` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_24` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_25` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_26` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_27` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_28` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_29` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_30` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_31` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_32` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_33` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_34` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_35` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_36` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_37` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_38` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_39` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_40` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_41` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_42` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_43` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_44` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_45` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_46` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_47` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_48` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_49` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_50` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_51` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_52` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_53` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_54` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_55` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_56` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_57` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_58` LIKE `t_task`;
+
+CREATE TABLE IF NOT EXISTS `t_task_59` LIKE `t_task`;

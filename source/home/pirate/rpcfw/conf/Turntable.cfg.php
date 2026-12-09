@@ -1,0 +1,233 @@
+<?php
+/**
+ * Thế Giới Tầm Bảo / Quay thưởng vui vẻ (turntable).
+ * SINH TỰ ĐỘNG bởi docs/activities-events/gen_turntable.py từ turntable.xml, turntable_reward.xml, vip.xml
+ * (xmls.txt). Đừng sửa tay. Dòng XML nguồn: id 75.
+ */
+class TurntableConf
+{
+	/** id dòng turntable.xml, lịch mặc định (YmdHis), cấp cần. */
+	const ROW_ID = 75;
+	const START = '20160301100000';
+	const END = '20990308100000';
+	const NEED_LEVEL = 70;
+	/** FreeTime = 'làm mới miễn phí|quay miễn phí' mỗi ngày. */
+	const FREE_REFRESH = 3;
+	const FREE_ROLL = 3;
+	/** Giá vàng: [0] vòng cao cấp, [1] vòng thường. */
+	public static $REFRESH_COST = array(10, 10);
+	public static $ROLL_COST = array(20, 10);
+	/** PriorWheelPrize: số món quý trên vòng cao cấp => trọng số. */
+	public static $PRIOR_NUM = array(1 => 90, 2 => 10);
+	/** PriorWheelProperty: mẫu số của GetitemProperty món quý (món quý trúng với xác suất w / mẫu số). */
+	const PRIOR_BASE = 100000;
+	public static $SUPERIOR = array(116001, 116002, 116003, 116004, 116005, 116006, 116007, 116008, 116009, 116010, 116011, 116012, 116013, 116014, 116015, 116016, 116017, 116018, 116019, 116020, 116021, 116022);
+	public static $NORMAL = array(10000, 10001, 10002, 10003, 10004, 10005, 10006, 10007, 10008, 10009, 10010, 10011, 10012, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10020, 10021, 10027, 10028, 10029, 10030, 10031, 10036, 10037, 10038, 10039, 10044, 10045, 10046, 20000, 20001, 20002, 20003, 20004, 20005, 20012, 20013, 20014, 20015, 20016, 20017, 20018, 20019, 20020, 20021, 20022, 20023, 20024, 20025, 20026, 20027, 20028, 20029);
+	/** MinorWheelPrize: bộ nguyên liệu => trọng số; MinorWheelNum: bộ => số ô lấy từ bộ đó. */
+	public static $MINOR_SET = array(1 => 100, 2 => 100, 3 => 100, 4 => 100, 5 => 100, 6 => 100);
+	public static $MINOR_NUM = array(1 => 12, 2 => 12, 3 => 12, 4 => 12, 5 => 12, 6 => 12);
+	public static $MATERIAL = array(
+		1 => array(201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216),
+		2 => array(301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320),
+		3 => array(401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412),
+		4 => array(501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512),
+		5 => array(601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617),
+		6 => array(801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812),
+	);
+	/** Hũ Beri (vòng cao cấp của bản mới): bellyRatio, bountyBase, bountyRaioBase, bountyInit, bountyMax. */
+	const BELLY_RATIO = 7;
+	const POND_ADD_PRIOR = 3000;
+	const POND_ADD_MINOR = 750;
+	const POND_INIT = 1000000;
+	const POND_MAX = 1000000000;
+	const SHIP_FREE = 10;
+	/** id thưởng => array(item, num, refresh: trọng số lên vòng, get: trọng số trúng). */
+	public static $REWARDS = array(
+		201 => array('item' => 121101, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		202 => array('item' => 121201, 'num' => 4, 'refresh' => 1000, 'get' => 6250),
+		203 => array('item' => 121301, 'num' => 3, 'refresh' => 1000, 'get' => 5555),
+		204 => array('item' => 121401, 'num' => 2, 'refresh' => 1000, 'get' => 5555),
+		205 => array('item' => 121101, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		206 => array('item' => 121201, 'num' => 4, 'refresh' => 1000, 'get' => 6250),
+		207 => array('item' => 121301, 'num' => 3, 'refresh' => 1000, 'get' => 5555),
+		208 => array('item' => 121401, 'num' => 2, 'refresh' => 1000, 'get' => 5555),
+		209 => array('item' => 121101, 'num' => 6, 'refresh' => 1000, 'get' => 5555),
+		210 => array('item' => 121201, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		211 => array('item' => 121301, 'num' => 4, 'refresh' => 1000, 'get' => 4166),
+		212 => array('item' => 121401, 'num' => 3, 'refresh' => 1000, 'get' => 3703),
+		213 => array('item' => 121102, 'num' => 1, 'refresh' => 1000, 'get' => 3333),
+		214 => array('item' => 121202, 'num' => 1, 'refresh' => 1000, 'get' => 2500),
+		215 => array('item' => 121302, 'num' => 1, 'refresh' => 1000, 'get' => 1666),
+		216 => array('item' => 121402, 'num' => 1, 'refresh' => 1000, 'get' => 1111),
+		301 => array('item' => 120101, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		302 => array('item' => 120201, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		303 => array('item' => 120301, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		304 => array('item' => 120401, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		305 => array('item' => 120501, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		306 => array('item' => 120101, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		307 => array('item' => 120201, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		308 => array('item' => 120301, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		309 => array('item' => 120401, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		310 => array('item' => 120501, 'num' => 5, 'refresh' => 1000, 'get' => 6666),
+		311 => array('item' => 120102, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		312 => array('item' => 120202, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		313 => array('item' => 120302, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		314 => array('item' => 120402, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		315 => array('item' => 120502, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		316 => array('item' => 120101, 'num' => 7, 'refresh' => 1000, 'get' => 2500),
+		317 => array('item' => 120201, 'num' => 7, 'refresh' => 1000, 'get' => 2500),
+		318 => array('item' => 120301, 'num' => 7, 'refresh' => 1000, 'get' => 2500),
+		319 => array('item' => 120401, 'num' => 7, 'refresh' => 1000, 'get' => 2500),
+		320 => array('item' => 120501, 'num' => 7, 'refresh' => 1000, 'get' => 2500),
+		401 => array('item' => 50015, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		402 => array('item' => 50015, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		403 => array('item' => 50015, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		404 => array('item' => 50015, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		405 => array('item' => 50015, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		406 => array('item' => 50015, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		407 => array('item' => 50015, 'num' => 5, 'refresh' => 1000, 'get' => 5000),
+		408 => array('item' => 50015, 'num' => 10, 'refresh' => 1000, 'get' => 1600),
+		409 => array('item' => 50015, 'num' => 10, 'refresh' => 1000, 'get' => 1600),
+		410 => array('item' => 50015, 'num' => 20, 'refresh' => 1000, 'get' => 500),
+		411 => array('item' => 50015, 'num' => 20, 'refresh' => 1000, 'get' => 500),
+		412 => array('item' => 50015, 'num' => 4, 'refresh' => 1000, 'get' => 8333),
+		501 => array('item' => 70505, 'num' => 1, 'refresh' => 1000, 'get' => 1333),
+		502 => array('item' => 70505, 'num' => 1, 'refresh' => 1000, 'get' => 1333),
+		503 => array('item' => 70505, 'num' => 2, 'refresh' => 1000, 'get' => 666),
+		504 => array('item' => 70505, 'num' => 2, 'refresh' => 1000, 'get' => 666),
+		505 => array('item' => 70505, 'num' => 2, 'refresh' => 1000, 'get' => 666),
+		506 => array('item' => 70505, 'num' => 2, 'refresh' => 1000, 'get' => 666),
+		507 => array('item' => 70505, 'num' => 2, 'refresh' => 1000, 'get' => 666),
+		508 => array('item' => 70505, 'num' => 4, 'refresh' => 1000, 'get' => 200),
+		509 => array('item' => 70505, 'num' => 4, 'refresh' => 1000, 'get' => 200),
+		510 => array('item' => 70505, 'num' => 4, 'refresh' => 1000, 'get' => 200),
+		511 => array('item' => 70505, 'num' => 8, 'refresh' => 1000, 'get' => 100),
+		512 => array('item' => 70505, 'num' => 8, 'refresh' => 1000, 'get' => 100),
+		601 => array('item' => 70730, 'num' => 3, 'refresh' => 1000, 'get' => 6666),
+		602 => array('item' => 70730, 'num' => 3, 'refresh' => 1000, 'get' => 6666),
+		603 => array('item' => 70730, 'num' => 3, 'refresh' => 1000, 'get' => 6666),
+		604 => array('item' => 70730, 'num' => 4, 'refresh' => 1000, 'get' => 1000),
+		605 => array('item' => 70730, 'num' => 4, 'refresh' => 1000, 'get' => 1000),
+		606 => array('item' => 70730, 'num' => 4, 'refresh' => 1000, 'get' => 1000),
+		607 => array('item' => 70730, 'num' => 4, 'refresh' => 1000, 'get' => 1000),
+		608 => array('item' => 70730, 'num' => 8, 'refresh' => 1000, 'get' => 500),
+		609 => array('item' => 70727, 'num' => 1, 'refresh' => 1000, 'get' => 8000),
+		610 => array('item' => 70727, 'num' => 1, 'refresh' => 1000, 'get' => 8000),
+		611 => array('item' => 70727, 'num' => 1, 'refresh' => 1000, 'get' => 8000),
+		612 => array('item' => 70727, 'num' => 2, 'refresh' => 1000, 'get' => 4000),
+		613 => array('item' => 70727, 'num' => 2, 'refresh' => 1000, 'get' => 4000),
+		614 => array('item' => 70727, 'num' => 2, 'refresh' => 1000, 'get' => 4000),
+		615 => array('item' => 70727, 'num' => 2, 'refresh' => 1000, 'get' => 4000),
+		616 => array('item' => 70727, 'num' => 4, 'refresh' => 1000, 'get' => 500),
+		617 => array('item' => 70727, 'num' => 4, 'refresh' => 1000, 'get' => 500),
+		801 => array('item' => 70807, 'num' => 2, 'refresh' => 1000, 'get' => 6666),
+		802 => array('item' => 70807, 'num' => 2, 'refresh' => 1000, 'get' => 6666),
+		803 => array('item' => 70807, 'num' => 2, 'refresh' => 1000, 'get' => 6666),
+		804 => array('item' => 70807, 'num' => 2, 'refresh' => 1000, 'get' => 6666),
+		805 => array('item' => 70807, 'num' => 3, 'refresh' => 1000, 'get' => 3000),
+		806 => array('item' => 70807, 'num' => 3, 'refresh' => 1000, 'get' => 3000),
+		807 => array('item' => 70807, 'num' => 3, 'refresh' => 1000, 'get' => 3000),
+		808 => array('item' => 70807, 'num' => 3, 'refresh' => 1000, 'get' => 3000),
+		809 => array('item' => 70807, 'num' => 4, 'refresh' => 1000, 'get' => 2000),
+		810 => array('item' => 70807, 'num' => 4, 'refresh' => 1000, 'get' => 2000),
+		811 => array('item' => 70807, 'num' => 4, 'refresh' => 1000, 'get' => 2000),
+		812 => array('item' => 70807, 'num' => 4, 'refresh' => 1000, 'get' => 2000),
+		10000 => array('item' => 120010, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		10001 => array('item' => 120008, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		10002 => array('item' => 120012, 'num' => 1, 'refresh' => 1000, 'get' => 833),
+		10003 => array('item' => 120013, 'num' => 1, 'refresh' => 1000, 'get' => 3333),
+		10004 => array('item' => 129101, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10005 => array('item' => 200009, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		10006 => array('item' => 200010, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		10007 => array('item' => 70200, 'num' => 1, 'refresh' => 1000, 'get' => 5000),
+		10008 => array('item' => 60030, 'num' => 1, 'refresh' => 1000, 'get' => 5000),
+		10009 => array('item' => 70708, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		10010 => array('item' => 70709, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		10011 => array('item' => 70302, 'num' => 1, 'refresh' => 1000, 'get' => 1000),
+		10012 => array('item' => 70305, 'num' => 1, 'refresh' => 1000, 'get' => 2500),
+		10013 => array('item' => 70301, 'num' => 1, 'refresh' => 1000, 'get' => 5000),
+		10014 => array('item' => 76009, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10015 => array('item' => 76007, 'num' => 2, 'refresh' => 1000, 'get' => 5000),
+		10016 => array('item' => 76007, 'num' => 1, 'refresh' => 1000, 'get' => 3333),
+		10017 => array('item' => 120014, 'num' => 2, 'refresh' => 1000, 'get' => 500),
+		10018 => array('item' => 50017, 'num' => 1, 'refresh' => 1000, 'get' => 666),
+		10019 => array('item' => 120036, 'num' => 2, 'refresh' => 1000, 'get' => 1000),
+		10020 => array('item' => 120039, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		10021 => array('item' => 120019, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10027 => array('item' => 120102, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10028 => array('item' => 120202, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10029 => array('item' => 120302, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10030 => array('item' => 120402, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10031 => array('item' => 120502, 'num' => 1, 'refresh' => 1000, 'get' => 2000),
+		10036 => array('item' => 121102, 'num' => 1, 'refresh' => 1000, 'get' => 3333),
+		10037 => array('item' => 121202, 'num' => 1, 'refresh' => 1000, 'get' => 2500),
+		10038 => array('item' => 121302, 'num' => 1, 'refresh' => 1000, 'get' => 1666),
+		10039 => array('item' => 121402, 'num' => 1, 'refresh' => 1000, 'get' => 1111),
+		10044 => array('item' => 76016, 'num' => 1, 'refresh' => 1000, 'get' => 500),
+		10045 => array('item' => 120045, 'num' => 3, 'refresh' => 1000, 'get' => 1666),
+		10046 => array('item' => 120088, 'num' => 3, 'refresh' => 1000, 'get' => 1666),
+		20000 => array('item' => 2217001, 'num' => 1, 'refresh' => 50, 'get' => 111),
+		20001 => array('item' => 2227001, 'num' => 1, 'refresh' => 50, 'get' => 111),
+		20002 => array('item' => 2237001, 'num' => 1, 'refresh' => 50, 'get' => 111),
+		20003 => array('item' => 2247001, 'num' => 1, 'refresh' => 50, 'get' => 111),
+		20004 => array('item' => 2257001, 'num' => 1, 'refresh' => 25, 'get' => 83),
+		20005 => array('item' => 2267001, 'num' => 1, 'refresh' => 25, 'get' => 83),
+		20012 => array('item' => 2217003, 'num' => 1, 'refresh' => 50, 'get' => 66),
+		20013 => array('item' => 2227003, 'num' => 1, 'refresh' => 50, 'get' => 66),
+		20014 => array('item' => 2237003, 'num' => 1, 'refresh' => 50, 'get' => 66),
+		20015 => array('item' => 2247003, 'num' => 1, 'refresh' => 50, 'get' => 66),
+		20016 => array('item' => 2257003, 'num' => 1, 'refresh' => 25, 'get' => 55),
+		20017 => array('item' => 2267003, 'num' => 1, 'refresh' => 25, 'get' => 55),
+		20018 => array('item' => 2217004, 'num' => 1, 'refresh' => 50, 'get' => 55),
+		20019 => array('item' => 2227004, 'num' => 1, 'refresh' => 50, 'get' => 55),
+		20020 => array('item' => 2237004, 'num' => 1, 'refresh' => 50, 'get' => 55),
+		20021 => array('item' => 2247004, 'num' => 1, 'refresh' => 50, 'get' => 55),
+		20022 => array('item' => 2257004, 'num' => 1, 'refresh' => 25, 'get' => 41),
+		20023 => array('item' => 2267004, 'num' => 1, 'refresh' => 25, 'get' => 41),
+		20024 => array('item' => 2217102, 'num' => 1, 'refresh' => 50, 'get' => 83),
+		20025 => array('item' => 2227102, 'num' => 1, 'refresh' => 50, 'get' => 83),
+		20026 => array('item' => 2237102, 'num' => 1, 'refresh' => 50, 'get' => 83),
+		20027 => array('item' => 2247102, 'num' => 1, 'refresh' => 50, 'get' => 83),
+		20028 => array('item' => 2257102, 'num' => 1, 'refresh' => 25, 'get' => 66),
+		20029 => array('item' => 2267102, 'num' => 1, 'refresh' => 25, 'get' => 66),
+		116001 => array('item' => 2400028, 'num' => 1, 'refresh' => 1000, 'get' => 66),
+		116002 => array('item' => 70758, 'num' => 1, 'refresh' => 1000, 'get' => 160),
+		116003 => array('item' => 70759, 'num' => 1, 'refresh' => 1000, 'get' => 200),
+		116004 => array('item' => 79100, 'num' => 1, 'refresh' => 1000, 'get' => 57),
+		116005 => array('item' => 79121, 'num' => 1, 'refresh' => 1000, 'get' => 153),
+		116006 => array('item' => 78012, 'num' => 1, 'refresh' => 1000, 'get' => 186),
+		116007 => array('item' => 75207, 'num' => 1, 'refresh' => 1000, 'get' => 250),
+		116008 => array('item' => 75200, 'num' => 1, 'refresh' => 1000, 'get' => 250),
+		116009 => array('item' => 79104, 'num' => 1, 'refresh' => 1000, 'get' => 66),
+		116010 => array('item' => 79105, 'num' => 1, 'refresh' => 1000, 'get' => 66),
+		116011 => array('item' => 2217308, 'num' => 1, 'refresh' => 1000, 'get' => 142),
+		116012 => array('item' => 2227308, 'num' => 1, 'refresh' => 1000, 'get' => 125),
+		116013 => array('item' => 2237308, 'num' => 1, 'refresh' => 1000, 'get' => 125),
+		116014 => array('item' => 2247308, 'num' => 1, 'refresh' => 1000, 'get' => 111),
+		116015 => array('item' => 2257308, 'num' => 1, 'refresh' => 1000, 'get' => 111),
+		116016 => array('item' => 2267308, 'num' => 1, 'refresh' => 1000, 'get' => 95),
+		116017 => array('item' => 76015, 'num' => 1, 'refresh' => 1000, 'get' => 400),
+		116018 => array('item' => 76010, 'num' => 1, 'refresh' => 1000, 'get' => 250),
+		116019 => array('item' => 129304, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		116020 => array('item' => 129303, 'num' => 5, 'refresh' => 1000, 'get' => 21276),
+		116021 => array('item' => 121456, 'num' => 1, 'refresh' => 1000, 'get' => 4000),
+		116022 => array('item' => 79129, 'num' => 1, 'refresh' => 1000, 'get' => 200),
+	);
+	/** VIP => array(lần làm mới vàng, lần quay vàng) mỗi ngày (vip.xml turntableTimes). */
+	public static $VIP_TIMES = array(
+		0 => array(500, 500),
+		1 => array(500, 1000),
+		2 => array(500, 1000),
+		3 => array(500, 1000),
+		4 => array(500, 1000),
+		5 => array(500, 2000),
+		6 => array(500, 2000),
+		7 => array(500, 2000),
+		8 => array(500, 2000),
+		9 => array(500, 3000),
+		10 => array(500, 4000),
+		11 => array(500, 5000),
+		12 => array(500, 8000),
+	);
+}
+/* vim: set ts=4 sw=4 sts=4 tw=100 noet: */

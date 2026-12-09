@@ -1,0 +1,180 @@
+diff --git a/core/src/bitmap/bitmap_data.rs b/core/src/bitmap/bitmap_data.rs
+index 851671aa..03cc4118 100644
+--- a/core/src/bitmap/bitmap_data.rs
++++ b/core/src/bitmap/bitmap_data.rs
+@@ -225,6 +225,20 @@ bitflags! {
+ #[collect(no_drop)]
+ pub struct BitmapData<'gc>(BitmapRawDataWrapper<'gc>);
+ 
++/// VHT: pixel bytes counted as one `Gc` allocation of GC debt.
++///
++/// Pixel buffers live outside the GC heap, and gc-arena paces collection by the number of
++/// `Gc`s alone, so a multi-MB `BitmapData` weighs as much as a tiny object. With a large heap
++/// (Vua Hai Tac keeps ~15 million XML objects alive) the collector then sleeps through
++/// gigabytes of unreachable bitmaps until wasm32 runs out of memory. Charging the pixels as
++/// debt makes it collect in step with them.
++const PIXEL_BYTES_PER_GC_DEBT: f64 = 32.0;
++
++fn charge_pixel_debt(mc: &Mutation<'_>, width: u32, height: u32) {
++    let bytes = width as f64 * height as f64 * std::mem::size_of::<Color>() as f64;
++    mc.metrics().adjust_debt(bytes / PIXEL_BYTES_PER_GC_DEBT);
++}
++
+ impl<'gc> BitmapData<'gc> {
+     pub fn new(
+         mc: &Mutation<'gc>,
+@@ -235,6 +249,7 @@ impl<'gc> BitmapData<'gc> {
+     ) -> Self {
+         let data = BitmapRawData::new(width, height, transparency, fill_color);
+         let data = BitmapRawDataWrapper::new(Gc::new(mc, data.into()));
++        charge_pixel_debt(mc, width, height);
+ 
+         Self(data)
+     }
+@@ -248,6 +263,7 @@ impl<'gc> BitmapData<'gc> {
+     ) -> Self {
+         let data = BitmapRawData::new_with_pixels(width, height, transparency, pixels);
+         let data = BitmapRawDataWrapper::new(Gc::new(mc, data.into()));
++        charge_pixel_debt(mc, width, height);
+ 
+         Self(data)
+     }
+@@ -262,6 +278,7 @@ impl<'gc> BitmapData<'gc> {
+         renderer: &mut dyn RenderBackend,
+     ) -> BitmapData<'gc> {
+         let data = self.0.clone_data(renderer);
++        charge_pixel_debt(mc, data.width(), data.height());
+         let data = BitmapRawDataWrapper::new(Gc::new(mc, data.into()));
+         Self(data)
+     }
+@@ -653,7 +670,15 @@ mod wrapper {
+         }
+ 
+         pub fn add_display_object(&self, mc: &Mutation<'gc>, callback: DisplayObjectWeak<'gc>) {
+-            self.0.borrow_mut(mc).display_objects.push(callback);
++            let mut data = self.0.borrow_mut(mc);
++            // VHT: a BitmapData shared by many timeline Bitmaps (BitmapCharacter::
++            // shared_bitmap_data) would otherwise collect a weak reference for every Bitmap
++            // ever placed. Drop the dead ones whenever the list doubles.
++            let len = data.display_objects.len();
++            if len >= 16 && len.is_power_of_two() {
++                data.display_objects.retain(|c| c.upgrade(mc).is_some());
++            }
++            data.display_objects.push(callback);
+         }
+ 
+         pub fn render(
+diff --git a/core/src/character.rs b/core/src/character.rs
+index 3780cd41..ba26629c 100644
+--- a/core/src/character.rs
++++ b/core/src/character.rs
+@@ -2,6 +2,7 @@ use std::cell::OnceCell;
+ 
+ use crate::backend::audio::SoundHandle;
+ use crate::binary_data::BinaryData;
++use crate::bitmap::bitmap_data::BitmapData;
+ use crate::display_object::{
+     Avm1Button, Avm2Button, BitmapClass, EditText, Graphic, MorphShape, MovieClip, Text, Video,
+ };
+@@ -43,6 +44,9 @@ pub struct BitmapCharacter<'gc> {
+     /// The bitmap class set by `SymbolClass` - this is used when we instantaite
+     /// a `Bitmap` displayobject.
+     avm2_class: Lock<BitmapClass<'gc>>,
++    /// VHT: the `BitmapData` shared by every timeline instance of this bitmap
++    /// (see `shared_bitmap_data`).
++    shared_data: Lock<Option<BitmapData<'gc>>>,
+ }
+ 
+ impl<'gc> BitmapCharacter<'gc> {
+@@ -51,9 +55,33 @@ impl<'gc> BitmapCharacter<'gc> {
+             compressed,
+             handle: OnceCell::default(),
+             avm2_class: Lock::new(BitmapClass::NoSubclass),
++            shared_data: Lock::new(None),
+         }
+     }
+ 
++    /// VHT: the pixels of this bitmap as a `BitmapData` shared by all of its timeline
++    /// instances, as in Flash Player. Ruffle used to decode the image and copy its pixels into
++    /// a new `BitmapData` (and a new GPU texture) for every placement, so animations built
++    /// from bitmap frames used hundreds of MB, which was then freed only by the GC.
++    /// A disposed shared `BitmapData` is replaced by a fresh one.
++    pub fn shared_bitmap_data(this: Gc<'gc, Self>, mc: &Mutation<'gc>) -> Option<BitmapData<'gc>> {
++        if let Some(data) = this.shared_data.get() {
++            if !data.disposed() {
++                return Some(data);
++            }
++        }
++        let decoded = match this.compressed.decode() {
++            Ok(decoded) => decoded,
++            Err(e) => {
++                tracing::error!("Failed to decode bitmap character: {e}");
++                return None;
++            }
++        };
++        let data = crate::display_object::Bitmap::bitmap_data_from_decoded(mc, decoded);
++        unlock!(Gc::write(mc, this), Self, shared_data).set(Some(data));
++        Some(data)
++    }
++
+     pub fn compressed(&self) -> &CompressedBitmap {
+         &self.compressed
+     }
+diff --git a/core/src/display_object/bitmap.rs b/core/src/display_object/bitmap.rs
+index ce758719..25b0fb26 100644
+--- a/core/src/display_object/bitmap.rs
++++ b/core/src/display_object/bitmap.rs
+@@ -185,6 +185,16 @@ impl<'gc> Bitmap<'gc> {
+         bitmap: ruffle_render::bitmap::Bitmap,
+         movie: SwfMovie<'gc>,
+     ) -> Self {
++        let bitmap_data = Self::bitmap_data_from_decoded(mc, bitmap);
++        let smoothing = true;
++        Self::new_with_bitmap_data(mc, id, bitmap_data, smoothing, movie)
++    }
++
++    /// A new `BitmapData` holding the pixels of a decoded RGB or RGBA image.
++    pub fn bitmap_data_from_decoded(
++        mc: &Mutation<'gc>,
++        bitmap: ruffle_render::bitmap::Bitmap,
++    ) -> BitmapData<'gc> {
+         let width = bitmap.width();
+         let height = bitmap.height();
+         let transparency = match bitmap.format() {
+@@ -198,10 +208,7 @@ impl<'gc> Bitmap<'gc> {
+             .as_colors()
+             .map(crate::bitmap::bitmap_data::Color::from)
+             .collect();
+-        let bitmap_data = BitmapData::new_with_pixels(mc, width, height, transparency, pixels);
+-
+-        let smoothing = true;
+-        Self::new_with_bitmap_data(mc, id, bitmap_data, smoothing, movie)
++        BitmapData::new_with_pixels(mc, width, height, transparency, pixels)
+     }
+ 
+     pub fn set_loader_info(self, mc: &Mutation<'gc>, loader_info: LoaderInfoObject<'gc>) {
+diff --git a/core/src/library.rs b/core/src/library.rs
+index 9ccc5c7b..bdb59ccd 100644
+--- a/core/src/library.rs
++++ b/core/src/library.rs
+@@ -1,7 +1,7 @@
+ use crate::avm1::{PropertyMap as Avm1PropertyMap, PropertyMap};
+ use crate::avm2::{Class as Avm2Class, Domain as Avm2Domain};
+ use crate::backend::audio::SoundHandle;
+-use crate::character::Character;
++use crate::character::{BitmapCharacter, Character};
+ use crate::display_object::{Bitmap, DisplayObject, Graphic, MorphShape, Text};
+ use crate::font::{Font, FontDescriptor, FontLike, FontQuery, FontType};
+ use crate::string::AvmString;
+@@ -234,8 +234,9 @@ impl<'gc> MovieLibrary<'gc> {
+         match character {
+             Character::Bitmap(bitmap) => {
+                 let avm2_class = bitmap.avm2_class();
+-                let bitmap = bitmap.compressed().decode().unwrap();
+-                let bitmap = Bitmap::new(mc, id, bitmap, self.swf);
++                // VHT: one BitmapData per bitmap character, shared by its instances.
++                let data = BitmapCharacter::shared_bitmap_data(bitmap, mc)?;
++                let bitmap = Bitmap::new_with_bitmap_data(mc, id, data, true, self.swf);
+                 bitmap.set_avm2_bitmapdata_class(mc, avm2_class);
+                 Some(bitmap.instantiate(mc).into())
+             }

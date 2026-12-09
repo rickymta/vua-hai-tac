@@ -1,5 +1,6 @@
-# Only the files written for this project are tracked; game sources, assets and
-# tools are large third-party material and stay untracked.
+# Tracked: files written for this project, plus the game server/client code and Ruffle patches the
+# Docker image is built from. Heavy or binary parts (assets/, source/home/pirate/programs/,
+# source/home/pirate/www/, Tool/) are copied to the build host separately (docker/vht-server/README.md).
 /*
 !/.gitignore
 !/.gitattributes
@@ -8,5 +9,26 @@
 !/docs/
 !/portal/
 !/INVESTIGATION.md
+!/ruffle/
+!/source/
 /docker/*.log
 /admin/data/*.json
+/admin/data/.rebuild
+/admin/data/.build.lock
+/admin/log/
+
+# Never published: test-account passwords
+/docs/portal-test-accounts.md
+
+# source/: only the server code tree and the decompiled client
+/source/*
+!/source/client/
+!/source/home/
+/source/home/*
+!/source/home/pirate/
+/source/home/pirate/programs/
+/source/home/pirate/www/
+/source/home/pirate/*/log/*
+!/source/home/pirate/*/log/.gitkeep
+*.log
+*.log.wf

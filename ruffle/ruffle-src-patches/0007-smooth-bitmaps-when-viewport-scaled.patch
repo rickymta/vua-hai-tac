@@ -1,0 +1,31 @@
+diff --git a/core/src/bitmap/bitmap_data.rs b/core/src/bitmap/bitmap_data.rs
+--- a/core/src/bitmap/bitmap_data.rs
++++ b/core/src/bitmap/bitmap_data.rs
+@@ -697,9 +697,26 @@
+             inner_bitmap_data.update_dirty_texture(context.renderer);
+             let handle = inner_bitmap_data.bitmap_handle(context.renderer);
+ 
++            // VHT: the game page enlarges the whole stage (zoom bar / fit to window) by
++            // rendering at a higher devicePixelRatio. Bitmaps the game leaves unsmoothed
++            // (Loader images, `new Bitmap(bd)`) would then be enlarged by nearest-neighbour
++            // sampling and look jagged. While the viewport is scaled, sample them linearly
++            // whenever they end up resampled. At 100% (and in BitmapData.draw) nothing changes.
++            let transform = context.transform_stack.transform();
++            let smoothing = smoothing
++                || (context.use_bitmap_cache && {
++                    let not_unit = |m: &ruffle_render::matrix::Matrix| {
++                        (m.a - 1.0).abs() > 0.001
++                            || (m.d - 1.0).abs() > 0.001
++                            || m.b.abs() > 0.001
++                            || m.c.abs() > 0.001
++                    };
++                    not_unit(&context.stage.view_matrix()) && not_unit(&transform.matrix)
++                });
++
+             context.commands.render_bitmap(
+                 handle,
+-                context.transform_stack.transform(),
++                transform,
+                 smoothing,
+                 pixel_snapping,
+                 inner_bitmap_data.full_region(),

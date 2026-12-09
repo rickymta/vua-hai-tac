@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.MovieClip;
+   
+   [Embed(source="/_assets/assets.swf", symbol="symbol63")]
+   public dynamic class YC002_attacks extends MovieClip
+   {
+      
+      public function YC002_attacks()
+      {
+         super();
+      }
+   }
+}
+

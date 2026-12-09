@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.MovieClip;
+   
+   [Embed(source="/_assets/assets.swf", symbol="symbol150")]
+   public dynamic class ZZZZ extends MovieClip
+   {
+      
+      public function ZZZZ()
+      {
+         super();
+      }
+   }
+}
+

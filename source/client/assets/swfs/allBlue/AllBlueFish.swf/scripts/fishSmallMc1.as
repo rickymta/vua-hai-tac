@@ -1,0 +1,15 @@
+package
+{
+   import flash.display.MovieClip;
+   
+   [Embed(source="/_assets/assets.swf", symbol="symbol35")]
+   public dynamic class fishSmallMc1 extends MovieClip
+   {
+      
+      public function fishSmallMc1()
+      {
+         super();
+      }
+   }
+}
+

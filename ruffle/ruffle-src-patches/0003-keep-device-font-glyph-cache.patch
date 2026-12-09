@@ -1,0 +1,56 @@
+diff --git a/core/src/font/font_renderer.rs b/core/src/font/font_renderer.rs
+index 5879b823..323963a9 100644
+--- a/core/src/font/font_renderer.rs
++++ b/core/src/font/font_renderer.rs
+@@ -120,6 +120,17 @@ impl FontRendererGlyphSource {
+     }
+ 
+     pub fn sweep_caches(&self, force: bool) {
++        // VHT: sweeping evicts every glyph that was not used since the previous sweep, and it
++        // ran after any frame that rendered a new glyph. Games that update many text fields
++        // (Vua Hai Tac, with Vietnamese text in a device font) then re-rendered the same
++        // glyphs over and over through the browser canvas (`getImageData`), which took tens
++        // to hundreds of milliseconds per frame. Keep the caches until they are large.
++        if !force
++            && self.glyph_cache.borrow().len() <= GLYPH_CACHE_KEEP
++            && self.kerning_cache.borrow().len() <= KERNING_CACHE_KEEP
++        {
++            return;
++        }
+         if force || self.sweep_caches.replace(false) {
+             self.sweep_count.set(self.sweep_count.get().wrapping_add(1));
+ 
+@@ -134,6 +145,10 @@ impl FontRendererGlyphSource {
+     }
+ }
+ 
++/// VHT: caches at or below these sizes are never swept (see `sweep_caches`).
++const GLYPH_CACHE_KEEP: usize = 1024;
++const KERNING_CACHE_KEEP: usize = 16384;
++
+ fn retain_used<K, V>(cache: &CacheMap<K, V>) -> usize {
+     let mut cache = cache.borrow_mut();
+     let before = cache.len();
+diff --git a/web/src/ui/canvas_font_renderer.rs b/web/src/ui/canvas_font_renderer.rs
+index f4b12294..dd582083 100644
+--- a/web/src/ui/canvas_font_renderer.rs
++++ b/web/src/ui/canvas_font_renderer.rs
+@@ -40,7 +40,17 @@ impl CanvasFontRenderer {
+ 
+         let canvas = OffscreenCanvas::new(1, 1)?;
+ 
+-        let ctx = canvas.get_context("2d")?.expect("2d context");
++        // VHT: every new glyph is read back with getImageData; a canvas created with
++        // willReadFrequently stays on the CPU, so that read does not stall on the GPU.
++        let options = js_sys::Object::new();
++        js_sys::Reflect::set(
++            &options,
++            &JsValue::from_str("willReadFrequently"),
++            &JsValue::TRUE,
++        )?;
++        let ctx = canvas
++            .get_context_with_context_options("2d", &options)?
++            .expect("2d context");
+         let ctx = ctx
+             .dyn_into::<OffscreenCanvasRenderingContext2d>()
+             .map_err(|err| JsValue::from_str(&format!("Not a 2d context: {err:?}")))?;

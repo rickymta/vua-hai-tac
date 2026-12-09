@@ -1,0 +1,361 @@
+diff --git a/core/src/avm2/globals/flash/ui/Mouse.as b/core/src/avm2/globals/flash/ui/Mouse.as
+index e703ec4b..401fe868 100644
+--- a/core/src/avm2/globals/flash/ui/Mouse.as
++++ b/core/src/avm2/globals/flash/ui/Mouse.as
+@@ -1,6 +1,8 @@
+ package flash.ui {
+     import __ruffle__.stub_getter;
+     import __ruffle__.stub_method;
++    import flash.display.BitmapData;
++    import flash.geom.Point;
+ 
+     [Ruffle(Abstract)]
+     public final class Mouse {
+@@ -19,7 +21,21 @@ package flash.ui {
+             return true;
+         }
+ 
+-        public static native function registerCursor(name:String, cursor:MouseCursorData):void;
++        // VHT: the first frame of the cursor data is shown (animated cursors stay on it).
++        public static function registerCursor(name:String, cursor:MouseCursorData):void {
++            var bitmap:BitmapData = null;
++            var hotSpot:Point = null;
++            if (cursor != null) {
++                var frames:Vector.<BitmapData> = cursor.data;
++                if (frames != null && frames.length > 0) {
++                    bitmap = frames[0];
++                }
++                hotSpot = cursor.hotSpot;
++            }
++            registerCursorImpl(name, bitmap, hotSpot != null ? hotSpot.x : 0, hotSpot != null ? hotSpot.y : 0);
++        }
++
++        private static native function registerCursorImpl(name:String, bitmap:BitmapData, hotX:Number, hotY:Number):void;
+         public static native function unregisterCursor(name:String):void;
+     }
+ }
+diff --git a/core/src/avm2/globals/flash/ui/MouseCursorData.as b/core/src/avm2/globals/flash/ui/MouseCursorData.as
+index 7b6a26e5..4611b33f 100644
+--- a/core/src/avm2/globals/flash/ui/MouseCursorData.as
++++ b/core/src/avm2/globals/flash/ui/MouseCursorData.as
+@@ -11,12 +11,10 @@ package flash.ui {
+         private var _hotSpot:Point = new Point(0, 0);
+ 
+         public function get data():Vector.<BitmapData> {
+-            stub_getter("flash.ui.MouseCursorData", "data");
+             return this._data;
+         }
+ 
+         public function set data(value:Vector.<BitmapData>):void {
+-            stub_setter("flash.ui.MouseCursorData", "data");
+             this._data = value;
+         }
+ 
+@@ -31,12 +29,10 @@ package flash.ui {
+         }
+ 
+         public function get hotSpot():Point {
+-            stub_getter("flash.ui.MouseCursorData", "hotSpot");
+             return this._hotSpot;
+         }
+ 
+         public function set hotSpot(value:Point):void {
+-            stub_setter("flash.ui.MouseCursorData", "hotSpot");
+             this._hotSpot = value;
+         }
+     }
+diff --git a/core/src/avm2/globals/flash/ui/mouse.rs b/core/src/avm2/globals/flash/ui/mouse.rs
+index 9bc889ed..daecb9f4 100644
+--- a/core/src/avm2/globals/flash/ui/mouse.rs
++++ b/core/src/avm2/globals/flash/ui/mouse.rs
+@@ -6,8 +6,8 @@ use crate::avm2::function::FunctionArgs;
+ use crate::avm2::parameters::ParametersExt;
+ use crate::avm2::value::Value;
+ use crate::avm2::{Avm2StrRepresentable, Error};
+-use crate::avm2_stub_method;
+-use crate::backend::ui::MouseCursor;
++use crate::backend::ui::{CustomMouseCursor, MouseCursor};
++use crate::bitmap::operations;
+ use ruffle_macros::istr;
+ 
+ pub fn hide<'gc>(
+@@ -52,8 +52,8 @@ pub fn set_cursor<'gc>(
+             .custom_cursors
+             .contains(&value)
+         {
+-            avm2_stub_method!(activation, "flash.ui.Mouse", "cursor", "with custom cursor");
+             activation.context.mouse_data.current_custom_cursor = Some(value);
++            show_custom_cursor(activation);
+             None
+         } else {
+             Some(
+@@ -69,6 +69,9 @@ pub fn set_cursor<'gc>(
+         // so that we don't do this before potentially throwing an error.
+         activation.context.mouse_data.current_custom_cursor = None;
+     }
++    if activation.context.mouse_data.current_custom_cursor.is_none() {
++        activation.context.ui.set_custom_mouse_cursor(None);
++    }
+ 
+     activation.context.mouse_data.forced_cursor = forced;
+     Ok(Value::Undefined)
+@@ -83,14 +86,55 @@ pub fn show<'gc>(
+     Ok(Value::Undefined)
+ }
+ 
+-pub fn register_cursor<'gc>(
++/// VHT: hands the image of `current_custom_cursor` to the UI backend (`None` when the
++/// cursor has no image, so the automatic cursor shows).
++fn show_custom_cursor(activation: &mut Activation<'_, '_>) {
++    let mouse_data = &activation.context.mouse_data;
++    let image = mouse_data
++        .current_custom_cursor
++        .and_then(|name| mouse_data.custom_cursor_images.get(&*name.to_utf8_lossy()));
++    activation.context.ui.set_custom_mouse_cursor(image);
++}
++
++/// `Mouse.registerCursor(name, cursor)`, called from ActionScript with the first frame
++/// of the cursor's `MouseCursorData` and its hot spot.
++pub fn register_cursor_impl<'gc>(
+     activation: &mut Activation<'_, 'gc>,
+     _this: Value<'gc>,
+     args: FunctionArgs<'_, 'gc>,
+ ) -> Result<Value<'gc>, Error<'gc>> {
+-    avm2_stub_method!(activation, "flash.ui.Mouse", "registerCursor");
+     let name = args.get_string_non_null(activation, 0, "name")?;
+-    activation.context.mouse_data.custom_cursors.insert(name);
++    let bitmap = args
++        .try_get_object(1)
++        .and_then(|object| object.as_bitmap_data())
++        .filter(|bitmap| !bitmap.disposed() && bitmap.width() > 0 && bitmap.height() > 0);
++    let hot_x = args.get_f64(2).max(0.0) as u32;
++    let hot_y = args.get_f64(3).max(0.0) as u32;
++
++    let key = name.to_utf8_lossy().into_owned();
++    let image = bitmap.and_then(|bitmap| {
++        match operations::encode_png(bitmap, activation.context.renderer) {
++            Ok(png) => Some(CustomMouseCursor {
++                png,
++                hot_x: hot_x.min(bitmap.width() - 1),
++                hot_y: hot_y.min(bitmap.height() - 1),
++            }),
++            Err(error) => {
++                tracing::warn!("Mouse.registerCursor: cannot encode the cursor image: {error}");
++                None
++            }
++        }
++    });
++
++    let mouse_data = &mut activation.context.mouse_data;
++    mouse_data.custom_cursors.insert(name);
++    match image {
++        Some(image) => mouse_data.custom_cursor_images.insert(key, image),
++        None => mouse_data.custom_cursor_images.remove(&key),
++    };
++    if mouse_data.current_custom_cursor == Some(name) {
++        show_custom_cursor(activation);
++    }
+     Ok(Value::Undefined)
+ }
+ 
+@@ -99,11 +143,16 @@ pub fn unregister_cursor<'gc>(
+     _this: Value<'gc>,
+     args: FunctionArgs<'_, 'gc>,
+ ) -> Result<Value<'gc>, Error<'gc>> {
+-    avm2_stub_method!(activation, "flash.ui.Mouse", "unregisterCursor");
+     let name = args.get_string_non_null(activation, 0, "name")?;
+     activation.context.mouse_data.custom_cursors.remove(&name);
++    activation
++        .context
++        .mouse_data
++        .custom_cursor_images
++        .remove(&*name.to_utf8_lossy());
+     if activation.context.mouse_data.current_custom_cursor == Some(name) {
+         activation.context.mouse_data.current_custom_cursor = None;
++        activation.context.ui.set_custom_mouse_cursor(None);
+     }
+     Ok(Value::Undefined)
+ }
+diff --git a/core/src/backend/ui.rs b/core/src/backend/ui.rs
+index b68f74fc..f3c1d424 100644
+--- a/core/src/backend/ui.rs
++++ b/core/src/backend/ui.rs
+@@ -111,6 +111,11 @@ pub trait UiBackend: Any {
+     /// Changes the mouse cursor image.
+     fn set_mouse_cursor(&mut self, cursor: MouseCursor);
+ 
++    /// VHT: shows a cursor image registered with `flash.ui.Mouse.registerCursor()` in place
++    /// of the `MouseCursor`, or goes back to the `MouseCursor` with `None`. Backends that
++    /// cannot show images keep the `MouseCursor`.
++    fn set_custom_mouse_cursor(&mut self, _cursor: Option<&CustomMouseCursor>) {}
++
+     /// Get the clipboard content
+     fn clipboard_content(&mut self) -> String;
+ 
+@@ -185,6 +190,15 @@ pub trait UiBackend: Any {
+     fn close_file_dialog(&mut self);
+ }
+ 
++/// VHT: a custom cursor image from `flash.ui.Mouse.registerCursor()`: the first frame of
++/// its `MouseCursorData`, encoded as PNG, and the hot spot in pixels.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct CustomMouseCursor {
++    pub png: Vec<u8>,
++    pub hot_x: u32,
++    pub hot_y: u32,
++}
++
+ /// A mouse cursor icon displayed by the Flash Player.
+ /// Communicated from the core to the UI backend via `UiBackend::set_mouse_cursor`.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Avm2Enum)]
+diff --git a/core/src/bitmap/operations.rs b/core/src/bitmap/operations.rs
+index 4f498b76..3fa128d3 100644
+--- a/core/src/bitmap/operations.rs
++++ b/core/src/bitmap/operations.rs
+@@ -1924,6 +1924,27 @@ pub fn pixel_dissolve<'gc>(
+     raw_perm_index as i32
+ }
+ 
++/// VHT: the whole bitmap as an RGBA PNG, for custom mouse cursors
++/// (`flash.ui.Mouse.registerCursor()`), which the web backend shows as a CSS cursor.
++pub fn encode_png(
++    bitmap: BitmapData,
++    renderer: &mut dyn RenderBackend,
++) -> Result<Vec<u8>, ImageError> {
++    let region = PixelRegion::for_whole_size(bitmap.width(), bitmap.height());
++    let read = bitmap.read_area(region, renderer);
++    let mut data = Vec::with_capacity((region.width() * region.height() * 4) as usize);
++    for y in region.y_min..region.y_max {
++        for x in region.x_min..region.x_max {
++            let color = read.get_pixel32_raw(x, y).to_un_multiplied_alpha();
++            data.extend_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
++        }
++    }
++    let mut png = Vec::new();
++    PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive)
++        .write_image(&data, region.width(), region.height(), ExtendedColorType::Rgba8)?;
++    Ok(png)
++}
++
+ pub enum EncodeOptions {
+     Jpeg { quality: u8 },
+     Png { fast_compression: bool },
+diff --git a/web/src/ui.rs b/web/src/ui.rs
+index 33620bae..bb8e28d2 100644
+--- a/web/src/ui.rs
++++ b/web/src/ui.rs
+@@ -7,7 +7,8 @@ use ruffle_core::backend::ui::{
+     MultiFileDialogResult,
+ };
+ use ruffle_core::backend::ui::{
+-    FontDefinition, FullscreenError, LanguageIdentifier, MouseCursor, US_ENGLISH, UiBackend,
++    CustomMouseCursor, FontDefinition, FullscreenError, LanguageIdentifier, MouseCursor, US_ENGLISH,
++    UiBackend,
+ };
+ use ruffle_core::font::{FontAtlases, FontQuery};
+ use ruffle_web_common::JsResult;
+@@ -133,6 +134,9 @@ pub struct WebUiBackend {
+     canvas: HtmlCanvasElement,
+     cursor_visible: bool,
+     cursor: MouseCursor,
++    /// VHT: CSS `cursor` value of the image from `Mouse.registerCursor()` being shown in
++    /// place of `cursor`, if any.
++    custom_cursor: Option<String>,
+     clipboard_content: String,
+ 
+     /// Is a dialog currently open
+@@ -154,6 +158,7 @@ impl WebUiBackend {
+             canvas: canvas.clone(),
+             cursor_visible: true,
+             cursor: MouseCursor::Arrow,
++            custom_cursor: None,
+             clipboard_content: "".into(),
+             dialog_open: false,
+             use_canvas_font_renderer,
+@@ -162,15 +167,19 @@ impl WebUiBackend {
+     }
+ 
+     fn update_mouse_cursor(&self) {
+-        let cursor = if self.cursor_visible {
++        let cursor = if !self.cursor_visible {
++            "none"
++        } else if let Some(custom) = &self.custom_cursor {
++            custom.as_str()
++        } else {
++            // VHT: the page can theme the arrow and the hand through the inherited CSS
++            // variables `--vht-cursor` and `--vht-cursor-hand` (set on the player element).
+             match self.cursor {
+-                MouseCursor::Arrow => "auto",
+-                MouseCursor::Hand => "pointer",
++                MouseCursor::Arrow => "var(--vht-cursor, auto)",
++                MouseCursor::Hand => "var(--vht-cursor-hand, pointer)",
+                 MouseCursor::IBeam => "text",
+                 MouseCursor::Grab => "grab",
+             }
+-        } else {
+-            "none"
+         };
+         self.canvas
+             .style()
+@@ -226,6 +235,19 @@ impl UiBackend for WebUiBackend {
+         self.update_mouse_cursor();
+     }
+ 
++    fn set_custom_mouse_cursor(&mut self, cursor: Option<&CustomMouseCursor>) {
++        use base64::Engine as _;
++        self.custom_cursor = cursor.map(|cursor| {
++            format!(
++                "url(\"data:image/png;base64,{}\") {} {}, auto",
++                base64::engine::general_purpose::STANDARD.encode(&cursor.png),
++                cursor.hot_x,
++                cursor.hot_y
++            )
++        });
++        self.update_mouse_cursor();
++    }
++
+     fn clipboard_content(&mut self) -> String {
+         // On web, clipboard content is not directly accessible due to security restrictions,
+         // but pasting from the clipboard is supported via the JS `paste` event
+diff --git a/core/src/player.rs b/core/src/player.rs
+index 6213abc..3c6cb1e 100644
+--- a/core/src/player.rs
++++ b/core/src/player.rs
+@@ -13,7 +13,7 @@ use crate::backend::navigator::ErrorResponse;
+ use crate::backend::navigator::FetchReason;
+ use crate::backend::navigator::OwnedFuture;
+ use crate::backend::navigator::SuccessResponse;
+-use crate::backend::ui::FontDefinition;
++use crate::backend::ui::{CustomMouseCursor, FontDefinition};
+ use crate::backend::{
+     audio::{AudioBackend, AudioManager},
+     locale::LocaleBackend,
+@@ -61,7 +61,7 @@ use crate::timer::Timers;
+ use crate::vminterface::Instantiator;
+ use async_channel::Sender;
+ use enumset::EnumSet;
+-use fnv::FnvHashSet;
++use fnv::{FnvHashMap, FnvHashSet};
+ use gc_arena::lock::GcRefLock;
+ use gc_arena::{Collect, DynamicRootSet, Mutation, Rootable};
+ use ruffle_common::duration::FloatDuration;
+@@ -125,6 +125,11 @@ pub struct MouseData<'gc> {
+     /// getter to return, but `forced_cursor` will still be `None`.
+     pub current_custom_cursor: Option<AvmString<'gc>>,
+ 
++    /// VHT: the images of the cursors in `custom_cursors`, by name. A cursor registered
++    /// without a usable image has no entry, and the automatic cursor is shown for it.
++    #[collect(require_static)]
++    pub custom_cursor_images: FnvHashMap<String, CustomMouseCursor>,
++
+     /// The object that the mouse is currently hovering over.
+     pub hovered: Option<InteractiveObject<'gc>>,
+ 
+@@ -3040,6 +3045,7 @@ impl PlayerBuilder {
+             mouse_data: MouseData {
+                 custom_cursors: FnvHashSet::default(),
+                 current_custom_cursor: None,
++                custom_cursor_images: FnvHashMap::default(),
+                 hovered: None,
+                 pressed: None,
+                 right_pressed: None,
