@@ -20,3 +20,10 @@ Muốn mở thì phải viết server cho từng tính năng trước.
 `fix_switch_haki_master.php` (chạy trong vht-logic, rồi `kill -USR2 10` một lần). SWITCH md5 ce505005… → dd410e40…,
 bản trước ở `_backups/switch-20261210/SWITCH.before`; `source/` đã đồng bộ.
 uid 25600 đã xong nhiệm vụ 15 nên công tắc 60 sẽ được `fixSwitch()` mở ở lần đăng nhập tới (F5).
+
+## 2026-12-10 06:20 — khoá lại công tắc 52
+Session Tiến công hải quân đã viết server (`docs/boat-battle/`) và mở 52 → nhiệm vụ 101004, nhưng chưa đánh trọn trận trên
+trình duyệt (một lần thử làm lcserver ném exception, các đăng nhập khác bị timeout ~1 phút). Đã đưa 52 về 510001 bằng
+`lock_switch_52.php`, nạp lại php-fpm. SWITCH md5 79c27911… → 56dca131…, bản trước `_backups/switch-20261210/SWITCH.before-lock52`.
+Mở lại khi đã thử trọn trận trên trình duyệt: chuyển 52 về 101004.
+Lưu ý: `BoatBattleLogic`/`BoatBattleConfData` trong `source/` mới hơn container (lọc tướng theo `boatBattle_heroesId`), sẽ vào ở lần build image sau.
