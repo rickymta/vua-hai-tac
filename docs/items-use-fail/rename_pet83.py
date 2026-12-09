@@ -3,7 +3,7 @@ description of the server's own data (PET detail, translated) instead of the pan
 
   pet.xml         name, description, petHome ("Đến từ đảo Greenbit"), icon (taohongfeng.png, the server's img_1)
                   and action_tempID (246) of 83 and 108301-108360.
-  itemconfig.xml  egg 110083: name, "Pet dự bị60" and the panda sentence in its info, itemSmall.
+  itemconfig.xml  egg 110083: name, "Pet dự bị60" and the panda sentence in its info, itemSmall, itemBig.
 The icon needs bitmaps/petIcon/taohongfeng.png: a copy of bitmaps/itemSmall/taohongfeng.png (as onimaru.png is).
 action_tempID (the pet's body model, tz/body/body%04d_*.tz.txt) 5003 (the panda) -> 246, the server's act_id: the client
 has body0246, the bee (client action_tempID = server act_id for 2865 pets; Cerberus uses 245 on both sides).
@@ -53,6 +53,8 @@ def edit_item(xml, log):
     el = re.sub(r'Pet dự bị ?60', NAME, el)
     el = el.replace(PANDA, DESC.rstrip('.'))
     el = re.sub(r'(\sitemSmall=")[^"]*"', lambda x: x.group(1) + 'itemSmall/' + ICON + '"', el, count=1)
+    # itemBig/taohongfeng.png: the 48px bee scaled to 96px on a transparent 100x100 (no larger bee in the client).
+    el = re.sub(r'(\sitemBig=")[^"]*"', lambda x: x.group(1) + 'itemBig/taohongfeng.png"', el, count=1)
     log.append('itemconfig.xml: 110083 %s' % ('changed' if el != m.group(0) else 'unchanged'))
     return xml[:m.start()] + el + xml[m.end():]
 

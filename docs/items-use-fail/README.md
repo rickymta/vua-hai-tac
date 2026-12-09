@@ -211,7 +211,10 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
   Đã xem trong game (tportal2, nở pet 83 bằng `pet_egg_test.php hatch 83`): ở Đảo Trân Thú và trong khung
   "Thông tin pet" đều là con ong hồng tên "Ong Hồng Đào". Lần vào đầu có một thông báo "Kết nối bị ngắt" khi mở
   Đảo Trân Thú; log server không có lỗi nào của 25602, tải lại thì không lặp lại.
-- Chưa đổi: ảnh lớn của trứng (`itemBig/10006.jpg`; client không có bản lớn của ảnh ong).
+- Ảnh lớn của trứng 110083 (theo yêu cầu): `itemBig/10006.jpg` (lọ thuốc dùng chung) → `itemBig/taohongfeng.png`.
+  Client không có ảnh ong lớn (`swfs/npcHeads/246.swf` là một nhân vật khác), nên ảnh này là ảnh ong 48px phóng lên
+  96px (Lanczos) giữa nền trong suốt 100×100; đã thêm ở repo `assets/`, vht-web, vht-logic (md5 `e2e8fe2d…`).
+  xmls.txt `99b2aef4…` → `4b87fd681880e2a75e9e9842c4520f9e`. Bản trước: `_backups/pet83-eggbig-20261210/`.
 
 ## Lưu ý
 
