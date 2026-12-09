@@ -160,6 +160,28 @@ hay từ bản hiện tại cho cùng nội dung). Pet 8 sao và Onimaru không 
   nở 80 → tiến hoá 108001, 108002; nở 100 → tiến hoá bị từ chối (không có dòng tiến hoá), lĩnh ngộ được;
   nở pet phụ 300040, 300041 → được, cùng dạng với pet phụ 300001 sẵn có.
 
+## Thêm 60 pet chỉ có ở server vào client (2026-12-10)
+
+60 pet đó là chuỗi tiến hoá của pet 83: server có 83 (桃红蜂) tiến hoá 108300 → 108301 → … → 108360, còn client có 83
+là "Pet dự bị 60" với `petUpID` 108300, `maxId` 108335 nhưng không có pet bậc nào và không có dòng `pet_growup` nào,
+nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server_pet83_chain.json <xmls.txt> <xmls.txt mới>`
+(dữ liệu server lấy từ btstore PET/PET_EVOLUTION, lưu trong `server_pet83_chain.json`; chạy lại được):
+
+- `pet.xml`: pet 83 lấy chỉ số theo server (giá bán 12500 → 15000, lĩnh ngộ 20 → 21, tư chất tăng trưởng 200 → 240,
+  hệ số sức/nhanh/trí 10000 → 11000, thức ăn cường hoá…; đây là pet 6 sao duy nhất còn lệch), `maxId` = 108360;
+  thêm 108301–108360 (6 sao tới 108314, 7 sao từ 108315; ô kỹ năng 6 → 10; lĩnh ngộ 21 → 64) theo server.
+  Tên, hình (xiongmao), mô tả giữ như pet 83 của client: hình `taohongfeng.png` của server chỉ có ở `itemSmall`,
+  không có trong `petIcon`.
+- Bậc cuối 108360: server ghi `evolution_id` 108360 nhưng không có dòng `PET_EVOLUTION` nên server không cho tiến hoá;
+  client ghi `petUpID` 0 để báo không tiến hoá được thay vì mở cửa sổ trống (chỗ lệch duy nhất có chủ đích).
+- `pet_growup.xml`: 60 dòng 108300–108359 theo `PET_EVOLUTION` của server.
+- `add_pet_evolution_client.py`: tách phần ghi zip thành `rewrite_zip()` để dùng chung; chạy lại trên bản gốc vẫn ra
+  đúng dedb50c5….
+- xmls.txt `dedb50c5…` → `e07c30a5e954216ca53a2d8938031bba` (repo `assets/`, vht-web, vht-logic; chủ pirate:pirate 755).
+  Bản trước: `_backups/pets-server-to-client-20261210/`. Server phát đúng bản mới (chỉ `discount_activity.xml` do PHP
+  sinh lúc phát). So khớp lại: client và server giờ có cùng tập pet; ngoài 108360 chỉ còn lệch phẩm chất 8/7 và
+  `petUpID` của pet 82 như đã ghi ở trên.
+
 ## Lưu ý
 
 - "Sử dụng thất bại" với trứng thú cưng còn xảy ra khi **hết ô thú cưng** (`pet_slots` ≤ số thú cưng ngoài kho):

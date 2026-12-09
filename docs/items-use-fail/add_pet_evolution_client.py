@@ -70,9 +70,14 @@ def edit_growup(xml, plan, log):
 
 def main():
     plan = json.load(open(sys.argv[1], encoding='utf-8'))
-    src, dst = sys.argv[2], sys.argv[3]
     sys.stdout.reconfigure(encoding='utf-8')
-    edits = {'pet.xml': edit_pet, 'pet_growup.xml': edit_growup}
+    log = rewrite_zip(sys.argv[2], sys.argv[3], {'pet.xml': lambda x, log: edit_pet(x, plan, log),
+                                                 'pet_growup.xml': lambda x, log: edit_growup(x, plan, log)})
+    print('\n'.join(log))
+
+
+def rewrite_zip(src, dst, edits):
+    """Write src to dst with edits[name](text, log) applied; other entries keep their bytes. Returns the log."""
     raw = open(src, 'rb').read()
     zf = zipfile.ZipFile(src)
     infos = zf.infolist()
@@ -91,7 +96,7 @@ def main():
         if i.filename in edits:
             assert meth == 8
             before = zf.read(i)
-            xml = edits[i.filename](before.decode('utf-8'), plan, log).encode('utf-8')
+            xml = edits[i.filename](before.decode('utf-8'), log).encode('utf-8')
             if xml != before:
                 c = zlib.compressobj(9, zlib.DEFLATED, -15)
                 data = c.compress(xml) + c.flush()
@@ -106,7 +111,7 @@ def main():
     out += cd
     out += struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, len(infos), len(infos), len(cd), cdoff, len(zf.comment)) + zf.comment
     open(dst, 'wb').write(out)
-    print('\n'.join(log))
+    return log
 
 
 if __name__ == '__main__':
