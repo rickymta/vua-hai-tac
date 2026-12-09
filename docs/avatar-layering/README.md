@@ -196,3 +196,20 @@ mới thêm vào btstore PET/PET_EVOLUTION (session items, 22:19 UTC).
 Hướng làm tiếp, chưa quyết:
 - lấy bảng thiên phú theo tid gốc của pet tiến hoá (tra `PET_EVOLUTION`);
 - hoặc bổ sung `PET_SKILL_UP` cho 21xxxx, cả ở btstore lẫn xml client.
+
+### Thiên phú pet chính theo tid gốc: không có dữ liệu (06:01, 2026-12-10)
+
+Client (`PetNatureSkillWin.setData`) không tra bảng thiên phú theo tid mà theo `pet.xml @modelId`:
+`XmlManager.pet_skill_up[petData.petModel]`.
+- Pet 210616 là "Inuarashi" ("Nạp tiền tặng thú cưng độc quyền", quality 8). Nó thuộc dòng 200006 và 210601–210660,
+  tất cả cùng `modelId="200006"` và cùng thiên phú `140006` "Nhiếp hồn đoạt phách".
+- `pet_skill_up.xml` của client (78 petId) và `PET_SKILL_UP` của máy chủ đều không có 200006 hay 2106xx.
+- `pet_skill.xml` chỉ có một id mang tên "Nhiếp hồn đoạt phách" (140006), tức không có skill cấp 2 trở lên.
+
+Kết luận: dòng pet này không có "tid gốc" nào để lấy bảng thiên phú. Thiên phú của nó trong dữ liệu chỉ có cấp 1,
+nên không thể sửa bằng cách đổi khoá tra cứu.
+- Cột phải trống vì `skillUP` là `undefined`: client lỗi giữa chừng trong `setData`, không phải do E4X dưới Ruffle.
+- Máy chủ (sau bản sửa ở trên) báo `fake` khi bấm Nâng cấp vì không có cấp kế tiếp. Trước đó thì lỗi PHP.
+- Hai cách làm tiếp, cần người dùng chọn:
+  1. vá PetModule cho client hiện "đã đạt cấp tối đa" khi không có bảng thiên phú;
+  2. tự tạo bảng thiên phú và skill cấp 2+ cho 140006, phải bịa chỉ số vì dữ liệu gốc không có.
