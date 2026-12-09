@@ -182,6 +182,17 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
   sinh lúc phát). So khớp lại: client và server giờ có cùng tập pet; ngoài 108360 chỉ còn lệch phẩm chất 8/7 và
   `petUpID` của pet 82 như đã ghi ở trên.
 
+## Đổi tên pet 83 và chuỗi tiến hoá thành "Ong Hồng Đào" (2026-12-10)
+
+- Client (`rename_pet83.py`): `pet.xml` tên của 83 và 108301–108360 ("Pet dự bị 60" → "Ong Hồng Đào");
+  `itemconfig.xml` trứng 110083: tên và hai chỗ "Pet dự bị60" trong mô tả.
+  xmls.txt `e07c30a5…` → `d6b2cfc4effc1ff9a9443f9b53dc6c46` (repo `assets/`, vht-web, vht-logic).
+- Server (`rename_pet83.php`): `PET` t_name/name của 61 pet đó ("桃红蜂" → "Ong Hồng Đào");
+  PET `3189e6aa…` → `1a717636b810673a7e03f8a8e833fdfe`, đã chép về `source/`, nạp lại php-fpm 22:43 UTC.
+- Bản trước: `_backups/pet83-rename-20261210/`. Cả hai script chạy lại không đổi thêm.
+- Chưa đổi: hình (gấu trúc `xiongmao.png`) và mô tả ("Gấu trúc đến từ Phương Đông, tên Panda…", cả trong mô tả trứng)
+  vẫn là của gấu trúc.
+
 ## Lưu ý
 
 - "Sử dụng thất bại" với trứng thú cưng còn xảy ra khi **hết ô thú cưng** (`pet_slots` ≤ số thú cưng ngoài kho):
