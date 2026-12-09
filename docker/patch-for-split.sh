@@ -126,6 +126,13 @@ grep -q 'T9NuoYa/(rf/Main' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504
 grep -qF 'location ~ ^/T9NuoYa/(rf/Main\.swf|(rf/)?assets/modules/.*\.swf)$ { root /home/pirate/www; add_header Cache-Control no-cache; }' "$f"
 grep -q '_admincp_v4' "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ /_admincp_v4 { return 404; }\n&#' "$f"
 grep -q '^ *location \^~ /_admincp_v4 { return 404; }' "$f"
+# Never reachable from the public web: phpMyAdmin (old copy from the VM) and the old portal endpoints
+# (core/Cx_Ajax.php login/register, app/dh/ajax.php exchange) that build SQL from raw request input and
+# keep plain-text passwords. The new portal (portal/www) does not use them over HTTP.
+for p in /phpMyAdmin /core/ /app/dh/; do
+    grep -qF "location ^~ $p { return 404; }" "$f" || sed -i 's#^\( *\)error_page   500 502 503 504  /50x.html;#\1location ^~ '"$p"' { return 404; }\n&#' "$f"
+    grep -qF "location ^~ $p { return 404; }" "$f"
+done
 mkdir -p admin/log
 chown -R 500:500 admin programs/nginx/conf/admin.conf
 

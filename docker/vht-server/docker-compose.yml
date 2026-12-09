@@ -1,0 +1,134 @@
+# VHT as 7 services on vht-server (copy of docker/docker-compose.split.yml without the build section;
+# the image is built on the dev machine and loaded with docker load). Start: docker compose up -d
+# Then open http://localhost/ . Only "web" (and "admin", on 127.0.0.1 only) is published; the
+# rest is reachable on the internal network only. Do not run it at the same time as docker-compose.yml (same ports).
+#
+# The old game servers are configured with IP addresses, so every service has a fixed one
+# (baked into the image at build time from VHT_NET, see docker/patch-for-split.sh).
+name: vht-split
+
+x-vht: &vht
+  image: vht-split:latest
+  init: true
+  restart: unless-stopped
+  ulimits:
+    nofile: { soft: 65535, hard: 65535 }
+    core: 0
+
+services:
+  db:
+    <<: *vht
+    container_name: vht-db
+    command: ["db"]
+    volumes:
+      - mysql-data:/home/pirate/programs/mysql/var
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.10" }
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "/home/pirate/programs/mysql/bin/mysqladmin", "-uroot", "-S", "/home/pirate/programs/mysql/var/mysql.sock", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  cache:
+    <<: *vht
+    container_name: vht-cache
+    command: ["cache"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.11" }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/11211"]
+      interval: 5s
+      retries: 20
+
+  dataproxy:
+    <<: *vht
+    container_name: vht-dataproxy
+    command: ["dataproxy"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.12" }
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/3300"]
+      interval: 5s
+      retries: 20
+
+  battle:
+    <<: *vht
+    container_name: vht-battle
+    command: ["battle"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.13" }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/1234"]
+      interval: 5s
+      retries: 20
+
+  # lcserver + php-fpm + phpproxy (they share a unix socket, file paths and a private port)
+  logic:
+    <<: *vht
+    container_name: vht-logic
+    command: ["logic"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.14" }
+    depends_on:
+      dataproxy: { condition: service_healthy }
+      battle: { condition: service_healthy }
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/5555 && </dev/tcp/${VHT_NET:-172.30.0}.14/8002"]
+      interval: 5s
+      retries: 30
+      start_period: 10s
+
+  # nginx (portal, Ruffle page, client files, API on :10001) + WebSocket bridge for Ruffle
+  web:
+    <<: *vht
+    container_name: vht-web
+    command: ["web"]
+    volumes:
+      # nginx.conf with the public-web blocks (phpMyAdmin, /core/, /app/dh/) until the next image upload.
+      - ./nginx.conf:/home/pirate/programs/nginx/conf/nginx.conf:ro
+      - ./T9NuoYa_ruffle.html:/home/pirate/www/T9NuoYa/T9NuoYa_ruffle.html:ro
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.15" }
+    ports:
+      # Portal + Ruffle page. Change the left side if port 80 is taken on the host.
+      # vht-server: only the host's nginx (80/443, TLS) is public; it proxies to these loopback ports.
+      - "127.0.0.1:8081:80"
+      # WebSocket bridge: the Ruffle page connects to ws://<same host>:8003, keep it 8003.
+      - "127.0.0.1:8003:8003"
+    depends_on:
+      logic: { condition: service_healthy }
+
+  # Admin dashboard: nginx on :8080, bound to the host's loopback only. Its PHP runs in
+  # "logic" (php-fpm pool [admin] :5556, which only accepts this container's address).
+  admin:
+    <<: *vht
+    container_name: vht-admin
+    command: ["admin"]
+    networks:
+      vht: { ipv4_address: "${VHT_NET:-172.30.0}.16" }
+    ports:
+      - "127.0.0.1:${VHT_ADMIN_PORT:-8080}:8080"
+    depends_on:
+      logic: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      retries: 20
+
+networks:
+  vht:
+    ipam:
+      config:
+        - subnet: "${VHT_NET:-172.30.0}.0/24"
+
+volumes:
+  # Separate from the single-container volume (vht_mysql-data): a new copy of the game
+  # database, seeded from the image the first time.
+  mysql-data:
