@@ -60,7 +60,13 @@ Build: `sh ruffle/build_main.sh` → `ruffle/patched/rf/Main.swf`, md5 `0468164f
 - Kéo một món đồ ở Trang 1, rê qua mũi tên phải rồi thả vào Trang 6. Tiếp tục kéo nó sang Trang 11 (ô 330), rồi sang Trang 19.
   DB: `t_bag_0` uid 25601 gid 541 = món đồ đó, ô 1 trống.
 - Nút "Chỉnh lý" (sắp xếp): đồ dồn về ô 1..116, vẫn đủ 600 ô.
-- Kho: xem mục "Chưa kiểm chứng" bên dưới nếu chưa có kết quả.
+- Kho (tportal2 uid 25602, Main.swf 444331fe…): hiện "20/840", lưới 6×7. Mũi tên đưa qua Trang 6–10 … 16–20,
+  và ở hai đầu bấm tiếp thì không đổi.
+  - Kéo một món từ túi thả vào Trang 20 thì món vào ô trống đầu tiên của kho (gid 3000021). Đây là hành vi gốc:
+    `bag.swapBagDepot` → `addDepotItem` luôn chọn ô trống đầu tiên.
+  - Trong kho, kéo món đó qua mũi tên tới Trang 10 (gid 3000393), rồi tới Trang 20 (gid 3000828). DB khớp cả hai lần.
+  - Kéo từ kho về túi thì món về túi (gid 4). Số món sau khi thử là 306 trong túi và 20 trong kho, như trước khi thử.
+  - Lưu ý: giữ chuột trên mũi tên chỉ lật một nhóm. Muốn lật tiếp thì rê ra khỏi mũi tên rồi rê vào lại.
 
 ## Bán đồ khi có nhiều Beri (`game/modules/bag/commond/SellItemCommand.as`)
 
