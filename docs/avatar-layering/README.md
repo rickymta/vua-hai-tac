@@ -213,3 +213,36 @@ nên không thể sửa bằng cách đổi khoá tra cứu.
 - Hai cách làm tiếp, cần người dùng chọn:
   1. vá PetModule cho client hiện "đã đạt cấp tối đa" khi không có bảng thiên phú;
   2. tự tạo bảng thiên phú và skill cấp 2+ cho 140006, phải bịa chỉ số vì dữ liệu gốc không có.
+
+### Tự tạo bảng thiên phú cho dòng Inuarashi (06:05, 2026-12-10, người dùng chọn "Tự tạo bảng")
+
+**Mẫu:** pet 8 sao số 82 (thiên phú 1090), 10 cấp.
+- Skill của mẫu: mỗi cấp tăng thêm khoảng 10% giá trị cấp 1; cấp 10 ≈ ×1,9.
+- Vật phẩm tiêu và tỉ lệ thành công theo btstore của mẫu:
+  - cấp 2: 120021 × 3, tỉ lệ 2500 + 1875 × số lần thất bại;
+  - …
+  - cấp 9–10: 120025 × 3, tỉ lệ 500 + 475 × số lần thất bại.
+- Client của mẫu ghi ×6 vật phẩm nhưng máy chủ chỉ trừ ×3. Bảng mới dùng ×3 ở cả hai phía cho khớp.
+
+**Dữ liệu thêm:**
+- Kỹ năng mới `141006, 142006, …, 149006` (cấp 2–10, id = 140006 + (cấp − 1) × 1000, chưa id nào dùng):
+  - cùng 17 thuộc tính với 140006, giá trị = cấp 1 × (1 + 0,1 × (cấp − 1));
+  - ví dụ VCông 4500 → 4950 (cấp 2) → 8550 (cấp 10).
+- Máy chủ, `source/home/pirate/rpcfw/data/btstore/`:
+  - `PET_SKILL`: thêm 9 kỹ năng, md5 `23b8ae99…`;
+  - `PET_SKILL_UP`: thêm cấp 2–10 cho cả 61 tid `200006, 210601…210660`, md5 `2ddbb042…`.
+    Máy chủ tra bảng theo tid, còn client tra theo modelId.
+- Client: `assets/T9NuoYa/assets/xmls/xmls.txt` md5 `dd14d18a…`, dựng từ `38f7843a…`.
+  - `pet_skill.xml`: thêm 9 dòng sau 140006.
+  - `pet_skill_up.xml`: thêm `petId="200006"`, chép dòng của pet 82, giữ nguyên `limit_n` (60…140) và
+    `evolutionLevel_n` (6…38), chỉ đổi id kỹ năng và vật phẩm tiêu.
+- Bản trước khi sửa: `_backups/avatar-layering-20261210/talent-data/`. Đọc/ghi btstore (PHP serialize) bằng `server/phps.py`.
+- Đã triển khai vào vht-logic và vht-web, php-fpm nạp lại một lần (USR2). Đã kiểm tra `PET_SKILL_UP[210616][2]` và
+  `PET_SKILL[149006]` đọc đúng; `/T9NuoYa/rf/assets/xmls/xmls.txt` trả về `dd14d18a…`.
+
+**Lưu ý (lỗi sẵn có, chưa sửa):** `MyPet::calculateAllAttr` chỉ dùng `innate_skill_id` × `innate_skill_lv` của btstore
+PET, không đọc `talent_lv`. Vậy với mọi pet chính, lên cấp thiên phú chỉ đổi số cấp và phần hiển thị ở client;
+chỉ số chiến đấu tính ở máy chủ không đổi theo. Pet phụ chưa kiểm.
+
+**Chưa thử trong game:** chưa thử nâng cấp thật trên tài khoản thử (25600 là tài khoản của người dùng, không dùng để thử).
+Người dùng cần F5 để tải xmls.txt mới.
