@@ -17,8 +17,8 @@ md5 trước: `0dd606544beb01b189fcec5067989fb7`, sau: `403d5121cf92be504bb7452b
 (repo + vht-web + vht-logic, `/home/pirate/www/T9NuoYa/assets/xmls/xmls.txt`, chủ `pirate:pirate`).
 Bản gốc: `_backups/devil-fruit-vi-20261209/xmls.txt.orig`.
 
-Main.swf (gói ngôn ngữ): 5 khoá sửa trong `ruffle/patches/zh_CN$Globalization_properties.as`, **chưa build**;
-lần chạy `ruffle/build_main.sh` kế tiếp sẽ có. Bản gốc file vá ở `_backups/devil-fruit-vi-20261209/`.
+Main.swf (gói ngôn ngữ): 5 khoá sửa trong `ruffle/patches/zh_CN$Globalization_properties.as`, đã build vào Main.swf `444331fe` (xem Kiểm chứng);
+Bản gốc file vá ở `_backups/devil-fruit-vi-20261209/`.
 
 | Khoá | Trung | Việt |
 |---|---|---|
@@ -237,4 +237,4 @@ Ngoài tên, các trái sau chỉ còn sót chữ Trung ở mô tả / dòng gi�
   - Dòng "[Loại]: Hiệu quả miễn dịch,Hiệu quả…" của trái dung hợp dài hơn bề rộng tooltip. Chuỗi này lấy từ Main.swf,
     không phải itemconfig, và đã như vậy trước đợt này.
 - Chưa thử: túi đồ và cửa sổ Cường hoá (chỉ xem tooltip trong thư). Thư chưa nhận.
-- 5 chuỗi Main.swf chỉ có hiệu lực sau lần build Main.swf kế tiếp.
+- 5 chuỗi Main.swf đã có trong bản build lúc 15:13 UTC của session túi 20 trang. Bản này (md5 `444331fe7aba0278e4dd37c725d957d4`) đã lên vht-web và vht-logic. Giải nén SWF thấy đủ các chuỗi "Kinh nghiệm trái", "Không có trái ác quỷ này", "Bấm vào đây để tìm", "Tìm trái".
