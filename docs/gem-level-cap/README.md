@@ -70,8 +70,8 @@ mức cộng mỗi cấp. Không cần ngoại suy thêm.
 - `ruffle/patches/game/items/framework/items/Gem.as` (Main.swf, sinh bằng `mainpatch.py`): đổi `_exp`, `_levelExp`,
   `exp` và `levelExp` từ `int` sang `Number`. Exp tích luỹ lên cấp 200 tới khoảng 5,9 tỷ, vượt int32. Bản cũ
   sẽ hiện sai cấp khi exp > 2.147.483.647, tức khoảng cấp 120+ với bảng 116.
-  **Chưa triển khai**: đã nhờ session túi đồ 20 trang (đang build Main.swf) gộp vào lần build tới. Đã build thử
-  ra scratch, biên dịch được.
+  Session túi đồ 20 trang đã gộp vào lần build Main.swf (build từ toàn bộ `ruffle/patches`) và đưa lên vht-web,
+  vht-logic (md5 `444331fe…`). Đã dịch ngược bản đang chạy để xác nhận `Gem` dùng `Number`.
 
 ## Kiểm chứng
 - CLI (uid 25601/25602, cấp 70, bảo thạch 40071 bảng 116):
