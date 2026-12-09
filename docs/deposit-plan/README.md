@@ -73,3 +73,27 @@ Sao lưu bản gốc: `_backups/depositplan-20261206-*`.
 
 - `before-main.jpg`: trước khi sửa (chữ tràn và chồng nhau).
 - `after-main.jpg`, `after-buy-dialog.jpg`, `after-my-funds-received.jpg`, `after-detail.jpg`: sau khi sửa.
+
+## 2026-12-09: trình duyệt vẫn hiện bản gốc (bộ nhớ đệm cũ)
+
+Người dùng gửi ảnh cửa sổ Quỹ Hải Tặc vẫn tràn chữ như bản gốc ("Mỗi suất 100000 vàng… nhận120000vàng!"),
+dù vht-web đang phục vụ đúng bản vá (md5 `ea228f38…`, khớp `ruffle/patched/modules/DepositPlanModule.swf`).
+
+**Nguyên nhân.** Trước 21:34 ngày 06/12, nginx cổng 80 không gửi `Cache-Control` cho SWF, chỉ có `Last-Modified`
+từ 2013–2016. Trình duyệt tự cho file một thời hạn heuristic (khoảng 10% tuổi file, tức hơn một năm) và trong thời gian đó
+không hỏi lại máy chủ. Header `no-cache` thêm sau đó chỉ áp cho bản lưu mới. Log nginx: hôm 09/12, Chrome của người dùng
+gửi 304 cho nhiều module nhưng không có một request nào cho `DepositPlanModule.swf`. Lỗi này không riêng Quỹ Hải Tặc:
+mọi module đã vá mà trình duyệt lưu trước 06/12 đều có thể đang hiện bản cũ.
+
+**Sửa.** `ruffle/T9NuoYa_ruffle.html` móc `window.fetch` (Ruffle tải file qua hàm này). Với đúng những đường dẫn nginx
+đánh dấu `no-cache` (`rf/Main.swf`, `assets/modules/*.swf`, `assets/xmls/`), request được gửi với `cache: "no-cache"`,
+nên trình duyệt luôn hỏi lại máy chủ: file không đổi thì nhận 304 không có thân, file đã vá thì tải bản mới.
+Bản thân trang HTML vẫn được kiểm tra lại mỗi lần vào game (log: 304), nên người chơi chỉ cần tải lại trang là nhận móc mới.
+Không cần xoá cache trình duyệt.
+
+Triển khai: chép `ruffle/T9NuoYa_ruffle.html` vào `/home/pirate/www/T9NuoYa/` của vht-web và vht-logic
+(md5 `cbb9a1c4…`). Bản cũ sao lưu ở `_backups/ruffle-html-revalidate-20261209/`. `docker/Dockerfile` đã `COPY` file này,
+nên lần build image sau sẽ có sẵn. Module Quỹ Hải Tặc không đổi.
+
+Kiểm chứng bằng tportal2: trang game có móc `fetch`. Các module đã lưu trả 304. Cửa sổ Quỹ Hải Tặc hiện bản vá, mọi chữ nằm trong khung
+(3 dòng "Điều cần biết", dòng "T.gian HĐ … Đã mua 0/10 suất", 3 dòng mô tả dưới thẻ quỹ "Mỗi suất 100k vàng, sau 20 ngày nhận tổng 120k vàng!").
