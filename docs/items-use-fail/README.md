@@ -105,6 +105,32 @@ dùng một bảng cho cả hai bên; các chỗ lệch có sẵn không sửa.
 
 Phát hiện phụ: Onimaru Vệ Hồ (72, 120001–120060) có trong `pet.xml` của client nhưng server `PET` không có.
 
+## Đồng bộ pet 8 sao theo client, thêm Onimaru Vệ Hồ ở server (2026-12-10)
+
+Theo yêu cầu người dùng. `pets_from_client.py <xmls.txt> <danh sách id PET server> <spec.json>` trích dữ liệu client
+(`pets_client_spec.json`), `sync_pets_with_client.php <btstore> <spec.json>` ghi vào btstore. Chạy lại được.
+
+- **Pet 8 sao** (client `quality="8"` mà server có: 610 template = chuỗi Cerberus·Ngục Tối 82/108201–108260,
+  9 pet 200000–200008 và 540 bậc tiến hoá thêm ở trên): mọi chỉ số lấy theo client — số ô kỹ năng
+  (`skill_limit` 12 → 18–20), cấp kỹ năng tối đa (`limit_lv` 13 → 28–30), ô ban đầu (1 → 2), lĩnh ngộ,
+  tư chất cơ bản/tăng trưởng, hệ số tư chất, giá bán, kỹ năng có thể lĩnh ngộ, thức ăn cường hoá… (2455 trường).
+  Có chỗ client **thấp hơn** server: Ace/Doflamingo lĩnh ngộ 200 → 180 và tư chất cơ bản 20000 → 18000, Rebecca → 190/19000;
+  Cerberus giá bán 25000 → 20000, kỹ năng tối đa 12 → 10, hệ số thể chất 11000 → 9000 (tư chất tăng trưởng 260 → 390).
+  Mảng trọng số lĩnh ngộ (`skill_lv_up_weight` theo cấp kỹ năng, `skill_num_plus_weight` theo số ô) nới bằng phần tử cuối
+  để đủ cho giới hạn mới (trước đây chỉ có 14 phần tử).
+  Giữ của server: `quality` 7 (client hiện 8 sao; server tra `PET_REPRODUCE[tổng phẩm chất 2 pet]`, bảng chỉ tới 14,
+  lên 8 thì sinh sản với pet này sẽ lỗi), `evolution_id` (server đánh số dòng tiến hoá riêng), tên.
+- **Kỹ năng pet** (`PET_SKILL`, theo `pet_skill.xml`): thêm 4014–4022 (Bất Lão … Ấn Phong, chưa có ở server) và đổi
+  1090, 1095, 140000–140004, 140007, 4011–4013 theo client. 4011–4013 là kỹ năng dùng chung nên pet khác có chúng cũng đổi.
+- **Onimaru Vệ Hồ**: 61 template (72, 120001–120060) đầy đủ theo client (7 sao, kỹ năng thiên phú 1095 Họa Nhan,
+  5 → 20 ô kỹ năng, cấp kỹ năng tối đa 20, hệ số tư chất 35000), 60 dòng `PET_EVOLUTION` theo `pet_growup.xml`
+  (72 và 120001 cùng dùng dòng 120001 như client), trứng `ITEMS` 1300005 (trứng pet, cần cấp 85 như client `lvLimit`).
+- md5: PET `b9053ed3…` → `27cd0dbd2c1da3000ac9d2e422ded8cc`, PET_EVOLUTION `9f05ef9c…` → `1958f9693e688573f2343222b1d672d5`,
+  PET_SKILL `7c71a28e…` → `3d7adefc490eda38a623d7d62d939bd3`, ITEMS `2e338367…` → `68418f79d7fe44cfafda5b77ded1f33a`.
+  Đã chép về `source/`, nạp lại php-fpm 22:19 UTC. Bản gốc: `_backups/pets-sync-client-20261210/`. Client không đổi.
+- Không đụng: `PET_SKILL_UP` (nâng thiên phú) chỉ có cho tid gốc, kể cả trong dữ liệu gốc (82 có, 108201 không),
+  nên pet đã tiến hoá không nâng thiên phú được; 204 pet khác chỉ có ở client.
+
 ## Lưu ý
 
 - "Sử dụng thất bại" với trứng thú cưng còn xảy ra khi **hết ô thú cưng** (`pet_slots` ≤ số thú cưng ngoài kho):
