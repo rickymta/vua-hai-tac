@@ -79,11 +79,33 @@ Build: `sh ruffle/build_main.sh` → `ruffle/patched/rf/Main.swf`, md5 `0468164f
   Client chỉ còn cảnh báo khi Beri đã chạm trần, vì khi đó server sẽ bỏ phần Beri vượt trần.
 - Kiểm chứng: người dùng xác nhận uid 25600 (khoảng 10,64 tỷ Beri) đã bán được đồ với Main.swf df43ee3e.
 
+## Giá mở ô bằng vàng (`BagMediator.openLock_Handler`, `DepotMediator`)
+
+- Lỗi có từ trước: client tính giá theo số ô ban đầu `Environment.OPENGRID`=12 (túi) / `DEPOTOPENGRID`=6 (kho),
+  còn server tính theo `BagConfig::BAG_UNLOCK_GID_START` / `DEPOT_BAG_UNLOCK_GID_START` = 300.
+  Ví dụ ô túi thứ 301: client hiện 290 vàng, server chỉ thu 2.
+- Server (`Bag::openGrid`, `openDepotGrid`) tính giá ô thứ g (đếm từ 1):
+  túi `2 + (g-1-300)*1`, kho `4 + (g-1-300)*2`. Client gốc dùng đúng dạng công thức này, chỉ khác số ô ban đầu.
+- Bản vá: đổi 12 → 300 trong `BagMediator` (`g - 300 + 1`) và 6 → 300 trong `DepotMediator` (`(g - 300 - 1)*2 + 4`).
+  Giờ client hiện đúng số vàng server sẽ thu. Mở ô bằng vật phẩm thì hai bên vốn đã khớp (mỗi ô 1 vật phẩm).
+- Chưa thử được trong game: cả 3 nhân vật thử đều đã mở đủ 600/840 ô, nên không còn ô khoá nào để bấm.
+
+## Cửa sổ tặng đồ All Blue (`game/modules/donateItem/win/DonateItemBagWin.as`, `mediator/DonateItemBagMediator.as`)
+
+- Cửa sổ này không hiện theo vị trí ô trong túi. Nó lọc các món tặng được (`allblueDonateScore` khác 0), sắp theo id mẫu,
+  rồi chia mỗi trang 30 món. Bản gốc chỉ có 5 nút trang, nên từ món thứ 151 trở đi không bao giờ hiện ra.
+- Bản vá làm giống túi đồ: vẫn 5 nút trang (rộng 52, x = 26 + 53*i), thêm mũi tên ◀ ▶ (`button_left`/`button_right`,
+  x = 0 / 294, y = 18) để chuyển nhóm trang 1–5, 6–10, … Số nhóm = ceil(max(5, ceil(số món / 30)) / 5).
+  Mũi tên chỉ hiện khi có hơn 150 món tặng được. Trang tuyệt đối = nhóm × 5 + vị trí nút.
+- Thực tế: trong `itemconfig.xml` (xmls.txt) chỉ có 3 vật phẩm có `allblueDonateScore` khác 0:
+  121453 (20000 điểm), 121454 Linh hồn biển cả (240), 121455 Hồn biển (1000), mỗi chồng tới 99999 món.
+  Danh sách tặng đồ tính theo chồng, nên gần như không bao giờ vượt 150 mục. Giới hạn 5 trang của bản gốc
+  không chặn ai trong thực tế; bản vá chỉ để phòng xa.
+- Thử trên tportal2 (uid 25602, Main.swf ccc69ddc…): mở All Blue → Thăng cấp → Quyên góp VP. Cửa sổ "Túi đồ"
+  hiện 5 nút Trang 1–5 gọn trong khung, không có mũi tên (0 món tặng được). Chưa thấy mũi tên trong game,
+  vì không có cách thực tế nào để có hơn 150 mục.
+
 ## Ghi chú, việc còn lại
-- Giá mở ô bằng vàng hiện trên client không khớp server. Lỗi này có từ trước: client tính theo `Environment.OPENGRID`=12 /
-  `DEPOTOPENGRID`=6, server tính theo `BAG_UNLOCK_GID_START`=300. Server thu ít hơn số client hiện.
-  Nhân vật đã mở đủ 600/840 ô thì không bị ảnh hưởng.
-- Cửa sổ tặng đồ (`DonateItemBagWin`) vẫn chỉ có 5 trang túi (150 ô đầu); chưa sửa.
 - Nhân vật mới vẫn bắt đầu với 300 ô túi và 300 ô kho; mua thêm bằng vàng/vật phẩm tới 600/840.
 - Trình duyệt tích hợp dùng chung hồ sơ (cookie portal) giữa các session. Khi thử, vào game bằng
   `http://localhost/T9NuoYa/T9NuoYa_ruffle.html?sid=<id tài khoản>` để khỏi phải đổi tài khoản đăng nhập portal.
