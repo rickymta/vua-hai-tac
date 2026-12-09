@@ -62,6 +62,16 @@ Build: `sh ruffle/build_main.sh` → `ruffle/patched/rf/Main.swf`, md5 `0468164f
 - Nút "Chỉnh lý" (sắp xếp): đồ dồn về ô 1..116, vẫn đủ 600 ô.
 - Kho: xem mục "Chưa kiểm chứng" bên dưới nếu chưa có kết quả.
 
+## Bán đồ khi có nhiều Beri (`game/modules/bag/commond/SellItemCommand.as`)
+
+- Lỗi: bán đồ báo "Beri của bạn quá nhiều, không thể bán nữa!" (key `bag.76`) khi Beri trên 10 tỷ.
+  Client tự chặn ở `SellItemCommand` (`belly_num > 10000000000`) và không gửi lệnh bán lên server.
+  uid 25600 có khoảng 10,64 tỷ Beri.
+- Server không chặn: lệnh bán là `trade.sell` → `Trade::sellNoUpdate` → `addBelly`. Hàm này chỉ kẹp Beri ở
+  `getMaxBelly()` = `UserConf::BELLY_MAX` = 9007199254740991 (2^53-1, `conf/User.cfg.php`).
+- Bản vá: ngưỡng ở client đổi thành `Number(belly_num) >= 9007199254740991`, so sánh bằng Number.
+  Client chỉ còn cảnh báo khi Beri đã chạm trần, vì khi đó server sẽ bỏ phần Beri vượt trần.
+
 ## Ghi chú, việc còn lại
 - Giá mở ô bằng vàng hiện trên client không khớp server. Lỗi này có từ trước: client tính theo `Environment.OPENGRID`=12 /
   `DEPOTOPENGRID`=6, server tính theo `BAG_UNLOCK_GID_START`=300. Server thu ít hơn số client hiện.
