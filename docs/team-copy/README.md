@@ -96,3 +96,18 @@ python docs/team-copy/gen_teamwar_small.py assets/T9NuoYa/assets <thư mục ra>
 
 Chưa kiểm chứng được bằng một trận thật trong game: tài khoản test chưa mở được tổ đội. Cách kiểm: người dùng
 đánh lại một trận tổ đội, rồi xem `access.log` của nginx (vht-web) không còn dòng 404 `*_small.swf`.
+
+## Trận tổ đội dừng ngay, không có kết quả (bảng rơi 106) — 2026-12-09
+
+Triệu chứng: bắt đầu trận tổ đội thì màn trận đóng ngay, không có bảng kết quả, nhưng lượt tổ đội vẫn bị trừ.
+`rpc.log.wf` ghi `invalid drop_template_id:106` và `uncaught exception:invalid drop id! for method:copy.addGroupEnemyDefeatInfo`
+(6 lần từ 07/12, uid 25600, mọi trận tổ đội đã đánh).
+
+Nguyên nhân: 124/174 dòng btstore `GROUP_ARMY` có 106 trong `drop_ids`, mà `DROPITEM` không có bảng 106 (bản gốc trước khi lọc
+vật phẩm lạ cũng không có, nên đây là lỗi dữ liệu có từ trước). `GroupBattleBase::__dropOneManItem` gọi `dropItem(106)`, hàm này
+ném lỗi. Lúc đó lượt đánh và tiến độ phụ bản đã lưu, còn `__executeWin` (thưởng) và `team.reBattleResult` (kết quả gửi client)
+thì không chạy. `ARMY` (phụ bản thường) không có tham chiếu hỏng nào.
+
+Sửa: trong vòng lặp `foreach ($dropIDs as $dropID)` của `module/copy/GroupBattleBase.class.php`, bảng rơi không có trong
+`DROPITEM` được bỏ qua và ghi warning, các bảng rơi còn lại vẫn phát. Đã đồng bộ container và `source/` (md5 69e8ff6c),
+bản gốc ở `_backups/team-copy-drop106/`. Sửa .php nên không cần nạp lại php-fpm. Các lượt đã hỏng không được trả lại.
