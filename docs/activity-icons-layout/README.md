@@ -58,3 +58,5 @@ Main.swf triển khai: `ruffle/patched/rf/Main.swf` → `vht-web:/home/pirate/ww
 Bản trước đó: `_backups/activity-icons-layout/Main.swf.before-20261209`.
 
 Bản sao của bản vá (vì `ruffle/` không nằm trong git): `SpecialButtonModule.as` trong thư mục này. Bản dùng để build là `ruffle/patches/game/modules/mainUI/view/SpecialButtonModule.as`.
+
+Cập nhật 22:05: build lại để gộp thêm `game/items/framework/items/Gem.as` (session bảo thạch). Bản đang chạy trên vht-web: md5 `5f78bdf443cde48da58324aa11a21fb9`; bản `c51d5b66` lưu ở `_backups/activity-icons-layout/Main.swf.c51d5b66`.
