@@ -231,7 +231,10 @@ Ngoài tên, các trái sau chỉ còn sót chữ Trung ở mô tả / dòng gi�
 - Trong game (tportal2, uid 25602, localhost): gửi thư hệ thống 5 trái (400026, 83215, 83031, 83229, 83041) bằng
   `MailSender::send`. Rê chuột tệp đính kèm trong thư: tooltip "Trái Gura Gura" và "Trái Lốc Xoáy·Hố Đen" hiện
   tiếng Việt đủ (tên, loại, thuộc tính, mô tả, chăm sóc, giác tỉnh). Đây là bản đầu; bản rút gọn chưa xem lại trong game.
-- Chưa thử: túi đồ và cửa sổ Cường hoá. Kết nối game bị ngắt giữa chừng, rồi phiên portal của trình duyệt tích hợp
-  (hồ sơ dùng chung giữa các session) bị đổi sang tportal1, nên tôi dừng thử để không đá phiên của session khác.
-  Thư 5 trái vẫn nằm trong hộp thư tportal2, chưa nhận.
+- Xem lại bản rút gọn (xmls.txt 1147769f) trong game, tportal1 (uid 25601), lúc 2026-12-09 khoảng 16:20 (giờ VN). Gửi thư 400026 và 83215, rê chuột tệp đính kèm:
+  - Tooltip "Trái Gura Gura" và "Trái Lốc Xoáy·Hố Đen" toàn tiếng Việt.
+  - Dòng cuối "Chăm sóc đạt Lv.12 sẽ mở" nằm trong khung game, không bị cắt.
+  - Dòng "[Loại]: Hiệu quả miễn dịch,Hiệu quả…" của trái dung hợp dài hơn bề rộng tooltip. Chuỗi này lấy từ Main.swf,
+    không phải itemconfig, và đã như vậy trước đợt này.
+- Chưa thử: túi đồ và cửa sổ Cường hoá (chỉ xem tooltip trong thư). Thư chưa nhận.
 - 5 chuỗi Main.swf chỉ có hiệu lực sau lần build Main.swf kế tiếp.

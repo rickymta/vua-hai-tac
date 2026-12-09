@@ -43,4 +43,13 @@ py -3 docs/item-vi/translate_items.py <xmls.txt vào> <xmls.txt ra> --report r.t
 ## Kiểm tra
 
 - Quét lại itemconfig sau khi ghi: chỉ còn `卍` và dòng chú thích (xem trên).
-- Trong game: chưa xem được tooltip. Phiên tportal2 bị ngắt lúc khoảng 15:08 UTC, lúc session khác đang dùng tài khoản thử.
+- Session nâng cấp trái sau đó ghi bản `1147769f` (chỉ đổi 81123). Đã quét lại bản này: vẫn giữ đủ bản dịch.
+- Trong game, tportal1 (uid 25601), thư "Thử vật phẩm Việt hoá" gửi bằng `MailSender::send`. Rê chuột tệp đính kèm:
+  - 110223 Chim hồng hạc (dòng thiên phú),
+  - 400036 Súng bắn tỉa Tinh Linh+500,
+  - 79125 Túi chọn thời trang (mô tả dài nhất),
+  - 75176 Phòng Ngự Tuyệt Đối (danh hiệu),
+  - 177020 K.cương tâm Hỗn độn (`
+` xuống dòng đúng).
+
+  Cả năm đều toàn tiếng Việt và nằm gọn trong khung game. Thư chưa nhận, đã thoát game.
