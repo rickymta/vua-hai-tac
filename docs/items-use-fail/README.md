@@ -128,6 +128,12 @@ Theo yêu cầu người dùng. `pets_from_client.py <xmls.txt> <danh sách id P
 - md5: PET `b9053ed3…` → `27cd0dbd2c1da3000ac9d2e422ded8cc`, PET_EVOLUTION `9f05ef9c…` → `1958f9693e688573f2343222b1d672d5`,
   PET_SKILL `7c71a28e…` → `3d7adefc490eda38a623d7d62d939bd3`, ITEMS `2e338367…` → `68418f79d7fe44cfafda5b77ded1f33a`.
   Đã chép về `source/`, nạp lại php-fpm 22:19 UTC. Bản gốc: `_backups/pets-sync-client-20261210/`. Client không đổi.
+- Kiểm chứng (`pet_egg_test.php` trên tportal2, cấp 70, offline):
+  - `boost` + `evolve` King Bam: 200007 → 210701 … 210710 (10 lần), trần tư chất 22.000 → 24.860, lĩnh ngộ +9 ở bậc 10,
+    lần thứ 11 bị chặn (bậc cần cấp 75).
+  - `understand` 200 lần trên pet đó: 16 kỹ năng, cấp kỹ năng tới 19 (vượt mức 12 ô / cấp 13 cũ), không lỗi.
+  - Trứng 1300005 gửi thư, nhận về túi, dùng ở cấp 70 → bị từ chối (cần cấp 85 như client).
+    Nở trực tiếp 72 → được; tiến hoá 72 → 120002 … 120011 (10 lần), trần tư chất +910 mỗi bậc (0 × … + 260 × 3,5).
 - Không đụng: `PET_SKILL_UP` (nâng thiên phú) chỉ có cho tid gốc, kể cả trong dữ liệu gốc (82 có, 108201 không),
   nên pet đã tiến hoá không nâng thiên phú được; 204 pet khác chỉ có ở client.
 

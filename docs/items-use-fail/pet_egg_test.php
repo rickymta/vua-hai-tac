@@ -82,6 +82,25 @@ else if ($cmd == 'boost')
 	$p = $pi['va_pet_info'][$pid];
 	echo "pet $pid tid={$p['tid']} lv={$p['lv']} grow_up_lv={$p['grow_up_lv']} grow_up_exp={$p['grow_up_exp']} know_points={$p['know_points']}\n";
 }
+else if ($cmd == 'hatch')
+{
+	// Test only: hatch a pet template directly (skips the egg's level requirement).
+	$r = EnPet::hatch(intval($argv[3]));
+	echo 'hatch ' . ($r === false ? 'failed (no free pet slot?)' : 'ok') . "\n";
+	echo 'pets=' . json_encode(pets()) . "\n";
+}
+else if ($cmd == 'understand')
+{
+	// pet.understand n times (needs know points), then show skills.
+	$pid = intval($argv[3]);
+	$p = new Pet();
+	for ($n = 0; $n < intval($argv[4]); ++$n) {
+		try { $p->understand($pid); } catch (Exception $e) { echo "understand refused: " . $e->getMessage() . "\n"; break; }
+	}
+	$pi = MyPet::getInstance()->getUserPetInfo();
+	$x = $pi['va_pet_info'][$pid];
+	echo "tid={$x['tid']} know_points={$x['know_points']} skills=" . count($x['skill_info']) . ' ' . json_encode(array_values($x['skill_info'])) . "\n";
+}
 else if ($cmd == 'evolve')
 {
 	// pet.evolution until it refuses (or max times), like pressing the client button.
