@@ -190,8 +190,13 @@ nên cửa sổ tiến hoá của nó trống. `add_server_pets_client.py server
 - Server (`rename_pet83.php`): `PET` t_name/name của 61 pet đó ("桃红蜂" → "Ong Hồng Đào");
   PET `3189e6aa…` → `1a717636b810673a7e03f8a8e833fdfe`, đã chép về `source/`, nạp lại php-fpm 22:43 UTC.
 - Bản trước: `_backups/pet83-rename-20261210/`. Cả hai script chạy lại không đổi thêm.
-- Chưa đổi: hình (gấu trúc `xiongmao.png`) và mô tả ("Gấu trúc đến từ Phương Đông, tên Panda…", cả trong mô tả trứng)
-  vẫn là của gấu trúc.
+- Mô tả (theo yêu cầu, cùng hai script): thay câu gấu trúc ("Gấu trúc đến từ Phương Đông, tên Panda…") ở `description`
+  của 61 pet và trong mô tả trứng 110083 bằng bản dịch mô tả gốc của server ("生活在格林比特的特殊蜂…"):
+  "Loài ong đặc biệt sống ở Greenbit, trông giống kiến nhưng biết bay. Cũng là một trong những phương tiện đi lại
+  của người dân vương quốc Tontatta." Server `PET` detail cũng ghi câu đó.
+  xmls.txt `d6b2cfc4…` → `ef239ce887ffcc938e85e5423944a9d0`; PET `1a717636…` → `9fdcf87b97247507fb0fd183b2b728e6`,
+  nạp lại php-fpm 22:47 UTC. Bản trước: `_backups/pet83-desc-20261210/`.
+- Chưa đổi: hình (gấu trúc `xiongmao.png`) và "Đến từ vùng núi tuyết xa xôi" (`petHome`, dùng chung cho các pet dự bị).
 
 ## Lưu ý
 
