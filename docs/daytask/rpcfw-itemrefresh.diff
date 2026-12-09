@@ -1,0 +1,65 @@
+--- _backups/daytask-itemrefresh-20261209/module/daytask/Daytask.class.php	2026-12-09 21:47:55.294351200 +0700
++++ source/home/pirate/rpcfw/module/daytask/Daytask.class.php	2026-12-09 21:48:32.751170300 +0700
+@@ -152,7 +152,16 @@
+ 	 */
+ 	public function itemRefreshTask ()
+ 	{
+-		$arrRet = array('ret' => 'ok', 'res' => array());
++		// Ban goc chi la stub tra res rong: client xoa danh sach -> 5 o trong.
++		$arrRet = array('ret' => 'ok', 'res' => array('canAccept' => array()), 'baginfo' => array());
++		$ret = DaytaskLogic::itemRefreshTask();
++		$pos = 0;
++		foreach ($ret['canAccept'] as $taskId)
++		{
++			$arrRet['res']['canAccept'][] = array('taskId'=>$taskId, 'pos'=>$pos, 'count'=>0);
++			$pos++;
++		}
++		$arrRet['baginfo'] = $ret['baginfo'];
+ 		return $arrRet;
+ 	}
+ 	
+--- _backups/daytask-itemrefresh-20261209/module/daytask/DaytaskLogic.class.php	2026-12-09 21:47:55.295866000 +0700
++++ source/home/pirate/rpcfw/module/daytask/DaytaskLogic.class.php	2026-12-09 21:48:32.751170300 +0700
+@@ -339,6 +339,27 @@
+ 		return $info['va_daytask']['canAccept'];		
+ 	}
+ 	
++	public static function itemRefreshTask()
++	{
++		$uid = RPCContext::getInstance()->getUid();
++		$info = self::getInfo();
++		$info['refresh_time'] = Util::getTime();
++		$info['va_daytask']['canAccept'] = self::refreshTask($info['level']);
++
++		$bag = BagManager::getInstance()->getBag();
++		if (!$bag->deleteItemByTemplateID(DaytaskConf::REFRESH_ITEM_TID, 1))
++		{
++			Logger::warning('fail to item refresh daytask, item %d not enough', DaytaskConf::REFRESH_ITEM_TID);
++			throw new Exception('fake');
++		}
++		$bagInfo = $bag->update();
++		DaytaskInfoDao::update($uid, $info);
++
++		//已接任务也会刷新
++		RPCContext::getInstance()->setSession('daytask.accept', array());
++		return array('canAccept' => $info['va_daytask']['canAccept'], 'baginfo' => $bagInfo);
++	}
++
+ 	public static function getIntegralReward()
+ 	{
+ 		$uid = RPCContext::getInstance()->getUid();
+--- _backups/daytask-itemrefresh-20261209/conf/Daytask.cfg.php	2026-12-09 21:47:55.355335200 +0700
++++ source/home/pirate/rpcfw/conf/Daytask.cfg.php	2026-12-09 21:48:32.750166600 +0700
+@@ -50,6 +50,11 @@
+ 	 * @var unknown_type
+ 	 */
+ 	const FREE_REFRESH_NUM = 1;
++
++	/**
++	 * 刷新任务用的道具 (Bí kíp NV), 每次消耗1个
++	 */
++	const REFRESH_ITEM_TID = 120036;
+ }
+ 
+ /* vim: set ts=4 sw=4 sts=4 tw=100 noet: */
+\ No newline at end of file
