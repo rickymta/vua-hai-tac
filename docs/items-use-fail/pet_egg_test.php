@@ -89,6 +89,20 @@ else if ($cmd == 'hatch')
 	echo 'hatch ' . ($r === false ? 'failed (no free pet slot?)' : 'ok') . "\n";
 	echo 'pets=' . json_encode(pets()) . "\n";
 }
+else if ($cmd == 'sell')
+{
+	// Test only: sell (release) a test pet to free its slot.
+	$p = new Pet();
+	try { echo 'sell ' . json_encode($p->sell(intval($argv[3]))) . "\n"; }
+	catch (Exception $e) { echo 'sell refused: ' . $e->getMessage() . "\n"; }
+	echo 'pets=' . json_encode(pets()) . "\n";
+}
+else if ($cmd == 'cohatch')
+{
+	// Test only: hatch a co-pet template directly, as an egg with petEggType 0 does.
+	try { $r = EnCoPet::hatch(intval($argv[3])); echo 'cohatch ' . json_encode($r) . "\n"; }
+	catch (Exception $e) { echo 'cohatch refused: ' . $e->getMessage() . "\n"; }
+}
 else if ($cmd == 'understand')
 {
 	// pet.understand n times (needs know points), then show skills.

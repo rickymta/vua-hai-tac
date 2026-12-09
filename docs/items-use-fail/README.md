@@ -107,7 +107,7 @@ Phát hiện phụ: Onimaru Vệ Hồ (72, 120001–120060) có trong `pet.xml` 
 
 ## Đồng bộ pet 8 sao theo client, thêm Onimaru Vệ Hồ ở server (2026-12-10)
 
-Theo yêu cầu người dùng. `pets_from_client.py <xmls.txt> <danh sách id PET server> <spec.json>` trích dữ liệu client
+Theo yêu cầu người dùng. `pets_from_client.py <xmls.txt> server_ids_before_sync.json <spec.json>` trích dữ liệu client
 (`pets_client_spec.json`), `sync_pets_with_client.php <btstore> <spec.json>` ghi vào btstore. Chạy lại được.
 
 - **Pet 8 sao** (client `quality="8"` mà server có: 610 template = chuỗi Cerberus·Ngục Tối 82/108201–108260,
@@ -135,7 +135,30 @@ Theo yêu cầu người dùng. `pets_from_client.py <xmls.txt> <danh sách id P
   - Trứng 1300005 gửi thư, nhận về túi, dùng ở cấp 70 → bị từ chối (cần cấp 85 như client).
     Nở trực tiếp 72 → được; tiến hoá 72 → 120002 … 120011 (10 lần), trần tư chất +910 mỗi bậc (0 × … + 260 × 3,5).
 - Không đụng: `PET_SKILL_UP` (nâng thiên phú) chỉ có cho tid gốc, kể cả trong dữ liệu gốc (82 có, 108201 không),
-  nên pet đã tiến hoá không nâng thiên phú được; 204 pet khác chỉ có ở client.
+  nên pet đã tiến hoá không nâng thiên phú được.
+
+## Thêm 204 pet chỉ có ở client (2026-12-10)
+
+Cùng hai script; `server_ids_before_sync.json` là danh sách id PET/ITEMS/PET_EVOLUTION server có trước hai lần đồng bộ,
+nên pet "mới" (`_new` trong spec) luôn là cùng một tập và script chạy lại cho cùng kết quả (đã thử: chạy từ bản gốc
+hay từ bản hiện tại cho cùng nội dung). Pet 8 sao và Onimaru không đổi gì ở lần này.
+
+- **Dực Long Ancalagon** (71, 110001–110060): client 8 sao, server lưu 7; 60 dòng `PET_EVOLUTION` 110001–110060
+  theo `pet_growup.xml`; trứng 1300002 (cấp 85).
+- **141 "Pet dự bị 56…198"** (79–81, 84–221, 4–5 sao): trứng 110080–110221 server đã có sẵn nhưng 110100–110221
+  trỏ tới pet server không có, nên dùng trứng sẽ lỗi; nay có pet. `petUpID` 108000 (79, 80) tiến hoá vào chuỗi
+  Mini Franky như client; các `petUpID` khác không có dòng ở `pet_growup.xml` của cả client nên không tiến hoá được
+  (giống 78 pet sẵn có của server). Trứng khớp client: 102 trứng không ghi `petEggType` (= 0) nở thành pet phụ.
+- **Đại Địa Thiểm Trư** (300040), **Carrot Nguyệt Sư** (300041): pet phụ 7 sao, trứng 1300003/1300004 (`petEggType` 0, cấp 85).
+- Kỹ năng: thêm 140015, 140039; 1094 (thiên phú Ancalagon) đổi theo client. Mảng trọng số lĩnh ngộ của pet mới lấy
+  của pet cùng phẩm chất đầu tiên của server (7 sao: 200006), cắt/nới đúng giới hạn (ít nhất 14).
+- Sau lần này `pet.xml` không còn pet nào server thiếu (server vẫn có 60 pet client không có).
+- md5: PET `3189e6aa20485ee137c812d8127a8c37`, PET_EVOLUTION `a799349ddc2e9ef7480e74ff4c2ba5cd`,
+  PET_SKILL `d7b908fee2ca6619ace6cd8ef12c8eca`, ITEMS `cc765ecc5a7d5b42690edce8c9f243c2`; nạp lại php-fpm 22:31 UTC.
+  Bản trước: `_backups/pets-add-missing-20261210/`.
+- Kiểm chứng (tportal2, cấp 70): nở 71 → tiến hoá 110002, 110003 … tới bậc cần cấp 75, lĩnh ngộ 100 lần không lỗi;
+  nở 80 → tiến hoá 108001, 108002; nở 100 → tiến hoá bị từ chối (không có dòng tiến hoá), lĩnh ngộ được;
+  nở pet phụ 300040, 300041 → được, cùng dạng với pet phụ 300001 sẵn có.
 
 ## Lưu ý
 
