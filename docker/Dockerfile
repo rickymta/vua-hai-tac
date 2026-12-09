@@ -53,6 +53,8 @@ COPY --chown=500:500 portal/www/ /home/pirate/www/
 COPY --chown=500:500 Tool/ruffle/ruffle.js Tool/ruffle/LICENSE_APACHE Tool/ruffle/LICENSE_MIT /home/pirate/www/ruffle/
 COPY --chown=500:500 Tool/ruffle/*.wasm /home/pirate/www/ruffle/
 COPY --chown=500:500 ruffle/T9NuoYa_ruffle.html /home/pirate/www/T9NuoYa/
+# IBM Plex Sans (SIL OFL 1.1, @ibm/plex-sans 2.0.0): the Ruffle page draws the game's device fonts with it.
+COPY --chown=500:500 ruffle/fonts/ /home/pirate/www/T9NuoYa/fonts/
 # Main.swf rebuilt for Ruffle (load-time fixes, see ruffle/patches). Served as rf/Main.swf:
 # loading.swf only accepts a file named Main.swf, and Main loads its assets relative to itself.
 COPY --chown=500:500 ruffle/patched/rf/Main.swf /home/pirate/www/T9NuoYa/rf/Main.swf
