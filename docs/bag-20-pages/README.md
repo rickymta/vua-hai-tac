@@ -77,6 +77,7 @@ Build: `sh ruffle/build_main.sh` → `ruffle/patched/rf/Main.swf`, md5 `0468164f
   `getMaxBelly()` = `UserConf::BELLY_MAX` = 9007199254740991 (2^53-1, `conf/User.cfg.php`).
 - Bản vá: ngưỡng ở client đổi thành `Number(belly_num) >= 9007199254740991`, so sánh bằng Number.
   Client chỉ còn cảnh báo khi Beri đã chạm trần, vì khi đó server sẽ bỏ phần Beri vượt trần.
+- Kiểm chứng: người dùng xác nhận uid 25600 (khoảng 10,64 tỷ Beri) đã bán được đồ với Main.swf df43ee3e.
 
 ## Ghi chú, việc còn lại
 - Giá mở ô bằng vàng hiện trên client không khớp server. Lỗi này có từ trước: client tính theo `Environment.OPENGRID`=12 /
