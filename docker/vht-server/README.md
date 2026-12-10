@@ -6,7 +6,7 @@ SSH: `ssh vht-server` (key `~/.ssh/vht_server`, mục `vht-server` trong `~/.ssh
 - Swap 4 GB (`/swapfile`, swappiness 10). ufw chỉ mở 22, 80, 443.
 - Image `vht-split:latest` build trên máy dev rồi chuyển lên: `docker save vht-split:latest | gzip -1 | ssh vht-server 'gunzip | docker load'` (~6 phút).
 - DB: dump `pirate20002`, `t9-rxhzw-web`, `vht_admin` từ máy dev (`mysqldump --lock-all-tables --hex-blob`), nạp vào `vht-db` trên server trước khi bật các service khác. `vht-sync-ids` tự nâng bộ đếm id khi dataproxy khởi động.
-- `docker-compose.yml` (bản trong thư mục này): như `docker/docker-compose.split.yml` nhưng bỏ phần `build`, cổng chỉ nghe loopback (`127.0.0.1:8081` web, `127.0.0.1:8003` cầu nối WebSocket, `127.0.0.1:8080` admin), và mount đè `nginx.conf` (chặn `/phpMyAdmin`, `/core/`, `/app/dh/`) cùng `T9NuoYa_ruffle.html` (wss qua `/vht-ws/`) cho tới lần đưa image mới.
+- `docker-compose.yml` (bản trong thư mục này): như `docker/docker-compose.split.yml` nhưng bỏ phần `build`, cổng chỉ nghe loopback (`127.0.0.1:8081` web, `127.0.0.1:8003` cầu nối WebSocket, `127.0.0.1:8080` admin), không còn mount đè nào (từ 2026-12-10 image đã tự chặn `/phpMyAdmin`, `/core/`, `/app/dh/` và trang game đã dùng wss qua `/vht-ws/`).
 - nginx của máy chủ (`/etc/nginx/sites-available/vht`, bản `vht-sites.conf` ở đây) là lối vào công khai duy nhất:
   - `vht.antfarms.cloud` → `127.0.0.1:8081`; `/vht-ws/` → cầu nối `127.0.0.1:8003` (WebSocket, timeout 1 giờ).
   - `vht-admin.antfarms.cloud` → `127.0.0.1:8080` (trang admin có đăng nhập riêng).
@@ -23,6 +23,26 @@ certbot tự sửa `/etc/nginx/sites-available/vht` (thêm `listen 443 ssl` và 
 `certbot.timer` (systemd) chạy 2 lần/ngày, gia hạn khi còn dưới 30 ngày và tự nạp lại nginx. `certbot renew --dry-run --no-random-sleep-on-renew` đã chạy thành công.
 DNS: Cloudflare, bản ghi A → 180.93.113.48. Nếu bật proxy (đám mây cam), để SSL/TLS ở **Full (strict)**.
 
-## Cập nhật sau này
-Build image mới trên máy dev, chuyển lên như trên, rồi `cd /opt/vht && docker compose up -d`. Bỏ mount `nginx.conf`/`T9NuoYa_ruffle.html` khi image đã có các thay đổi đó (`docker/patch-for-split.sh` đã chặn ba đường dẫn; trang game trong repo đã có `/vht-ws/`).
-Dữ liệu người chơi trên server từ giờ tách khỏi máy dev: đừng nạp lại dump cũ đè lên.
+## Cập nhật sau này (build ngay trên server, từ 2026-12-10)
+Cây build ở `/opt/vht/repo`: phần mã lấy từ GitHub, còn phần nặng không nằm trong git thì chép bằng ssh. Phần nặng gồm `assets/T9NuoYa`, `assets/WebRes`, `source/home/pirate/programs`, `source/home/pirate/www` và `Tool/ruffle` (ruffle.js, wasm, license).
+
+1. Phần nặng có đổi thì chép lại từ máy dev bằng `tar -cf - <các thư mục> | ssh vht-server 'cd /opt/vht/repo && tar -xf -'`.
+   **tar từ Windows làm mất bit thực thi.** Sau khi chép phải chmod lại theo danh sách lấy từ image đang chạy:
+   `docker exec vht-logic sh -c 'cd /home/pirate && find programs www -type f -perm -u+x'`
+   (lần đầu: 3421 file, trong đó có `programs/php/bin/php` và `programs/nginx/sbin/nginx`).
+   Nếu không chmod lại, bước `patch-rpcfw` báo `php -l lỗi`.
+2. `cd /opt/vht/repo && git pull`.
+3. Ổ đĩa 30 GB không chứa nổi hai image cùng lúc với cây build (khoảng 5,2 GB). Làm theo thứ tự:
+   - `cd /opt/vht && docker compose down` (volume DB giữ nguyên);
+   - `docker rmi vht-split:latest`;
+   - trong `repo/`: `docker build -f docker/Dockerfile --target split --build-arg VHT_NET=172.30.0 -t vht-split:latest .` (khoảng 6 phút);
+   - `docker builder prune -af` (build cache khoảng 6 GB);
+   - `cd /opt/vht && docker compose up -d`.
+
+   Game ngừng khoảng 10 phút. Bản để quay lại là image cũ trên máy dev: `docker save … | ssh vht-server 'gunzip | docker load'`.
+4. Bảng mới thì tạo bằng DDL trong `docs/*/t_*.sql`.
+
+Lần 2026-12-10:
+- DB game (`pirate20002`, `t9-rxhzw-web`) được thay bằng bản local. `vht_admin` của server giữ nguyên.
+- Mật khẩu băm của tportal1/tportal2/tlegacy1 được giữ theo bản server.
+- Bản DB cũ của server lưu ở `/opt/vht/db-before-20261210.sql.gz`.

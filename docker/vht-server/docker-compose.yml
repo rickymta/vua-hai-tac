@@ -90,10 +90,6 @@ services:
     <<: *vht
     container_name: vht-web
     command: ["web"]
-    volumes:
-      # nginx.conf with the public-web blocks (phpMyAdmin, /core/, /app/dh/) until the next image upload.
-      - ./nginx.conf:/home/pirate/programs/nginx/conf/nginx.conf:ro
-      - ./T9NuoYa_ruffle.html:/home/pirate/www/T9NuoYa/T9NuoYa_ruffle.html:ro
     networks:
       vht: { ipv4_address: "${VHT_NET:-172.30.0}.15" }
     ports:
